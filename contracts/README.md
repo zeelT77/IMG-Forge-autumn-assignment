@@ -1,4 +1,29 @@
 # contracts
 
-Shared Protocol Buffers definitions (`forge.identity.v1`, `forge.tracker.v1`, `forge.chat.v1`, `forge.events.v1`).
-The only thing shared between services. Built in step 2.
+Shared Protocol Buffers definitions: the only thing shared between services.
+Each service generates its own types from these files; no service imports another's code.
+
+```
+proto/forge/
+  identity/v1/member.proto            Member, MemberStatus, MemberKind
+  identity/v1/identity_service.proto  IdentityService: GetMember, BatchGetMembers, GetSigningKeys
+  events/v1/envelope.proto            EventEnvelope wrapping every RabbitMQ message
+  events/v1/member_events.proto       MemberChanged (member.created / updated / deactivated)
+```
+
+Coming next: `forge/tracker/v1`, `forge/chat/v1`, and project/task events.
+
+## Commands (run from `contracts/`)
+
+```bash
+buf lint        # style and correctness rules
+buf format -w   # auto-format the .proto files
+buf build       # check everything compiles
+```
+
+## Rules
+
+- Packages are versioned (`forge.identity.v1`). A breaking change means a new `v2` package.
+- Never reuse or renumber a field. Add new fields with new numbers; `reserved` removed ones.
+- Every enum starts with `*_UNSPECIFIED = 0`.
+- Each RPC has its own `XxxRequest` / `XxxResponse` messages so they can grow independently.

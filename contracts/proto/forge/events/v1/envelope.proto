@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package forge.events.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+
+// Every message on RabbitMQ is wrapped in this envelope.
+message EventEnvelope {
+  // Unique per event. Consumers use it to ignore duplicates.
+  string event_id = 1;
+  // Routing name, e.g. "member.updated".
+  string type = 2;
+  uint32 schema_version = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  // Threads one user action through gateway, services and agent runs.
+  string correlation_id = 5;
+  // The typed event, e.g. MemberChanged.
+  google.protobuf.Any payload = 6;
+}

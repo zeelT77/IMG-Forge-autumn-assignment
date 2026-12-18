@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package forge.identity.v1;
+
+import "forge/identity/v1/member.proto";
+
+// Synchronous questions other services ask the kernel.
+// Login, sign-up, sessions and PAT RPCs are added in Phase 3 as they are built.
+service IdentityService {
+  // Look up one member, e.g. Tracker verifying an unfamiliar assignee ID.
+  rpc GetMember(GetMemberRequest) returns (GetMemberResponse);
+  // Look up many members in one round trip, e.g. filling an empty cache.
+  rpc BatchGetMembers(BatchGetMembersRequest) returns (BatchGetMembersResponse);
+  // Public keys so every service can verify access tokens locally,
+  // without calling Identity on each request.
+  rpc GetSigningKeys(GetSigningKeysRequest) returns (GetSigningKeysResponse);
+}
+
+message GetMemberRequest {
+  string member_id = 1;
+}
+
+message GetMemberResponse {
+  Member member = 1;
+}
+
+message BatchGetMembersRequest {
+  repeated string member_ids = 1;
+}
+
+message BatchGetMembersResponse {
+  repeated Member members = 1;
+  // IDs that do not exist. Never an error: the caller decides what to do.
+  repeated string not_found_ids = 2;
+}
+
+message GetSigningKeysRequest {}
+
+message GetSigningKeysResponse {
+  repeated SigningKey keys = 1;
+}
+
+message SigningKey {
+  // Matches the "kid" header of a token, so keys can be rotated.
+  string key_id = 1;
+  // JWT algorithm, e.g. "EdDSA".
+  string algorithm = 2;
+  string public_key_pem = 3;
+}

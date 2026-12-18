@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package forge.identity.v1;
+
+// The kernel's person. Identity is the only service that stores members;
+// every other service keeps just member_id plus a small cache of these fields.
+
+// Lifecycle of a member. A member is never deleted, so IDs stay valid forever.
+enum MemberStatus {
+  MEMBER_STATUS_UNSPECIFIED = 0;
+  MEMBER_STATUS_ACTIVE = 1;
+  MEMBER_STATUS_DEACTIVATED = 2;
+  MEMBER_STATUS_GRADUATED = 3;
+}
+
+// Humans log in; bots are agents acting through a scoped personal access token.
+enum MemberKind {
+  MEMBER_KIND_UNSPECIFIED = 0;
+  MEMBER_KIND_HUMAN = 1;
+  MEMBER_KIND_BOT = 2;
+}
+
+message Member {
+  // Stable UUID. Never changes on rename, graduation or deactivation.
+  string member_id = 1;
+  string display_name = 2;
+  optional string avatar_url = 3;
+  MemberStatus status = 4;
+  // +1 on every change. Caches apply a snapshot only if its version is newer,
+  // so replayed or out-of-order events are harmless.
+  uint64 version = 5;
+  MemberKind kind = 6;
+  // Platform-wide role codes, e.g. "admin". Project Mentor/Developer roles
+  // live in Tracker memberships, not here.
+  repeated string platform_roles = 7;
+}

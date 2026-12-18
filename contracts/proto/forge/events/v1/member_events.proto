@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package forge.events.v1;
+
+import "forge/identity/v1/member.proto";
+
+// Payload for member.created, member.updated and member.deactivated.
+// Carries the full snapshot (not a diff), so a consumer can rebuild its cache
+// from any single event.
+message MemberChanged {
+  forge.identity.v1.Member member = 1;
+}
