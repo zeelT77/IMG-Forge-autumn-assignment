@@ -1,0 +1,11 @@
+// Runs before every compile: turns the shared .proto files into Rust code.
+// protox reads the .proto files in pure Rust, so nobody has to install protoc.
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let proto_root = "../contracts/proto";
+    println!("cargo:rerun-if-changed={proto_root}");
+
+    let files = protox::compile(["forge/identity/v1/identity_service.proto"], [proto_root])?;
+    tonic_prost_build::configure().compile_fds(files)?;
+    Ok(())
+}
