@@ -7,20 +7,23 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::{
-    members,
+    members, passwords,
     proto::{
         BatchGetMembersRequest, BatchGetMembersResponse, GetMemberRequest, GetMemberResponse,
-        GetSigningKeysRequest, GetSigningKeysResponse, identity_service_server::IdentityService,
+        GetSigningKeysRequest, GetSigningKeysResponse, LoginEmailRequest, LoginEmailResponse,
+        Session, identity_service_server::IdentityService,
     },
+    tokens::TokenSigner,
 };
 
 pub struct Identity {
     pool: PgPool,
+    tokens: TokenSigner,
 }
 
 impl Identity {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, tokens: TokenSigner) -> Self {
+        Self { pool, tokens }
     }
 }
 
@@ -83,6 +86,45 @@ impl IdentityService for Identity {
         &self,
         _request: Request<GetSigningKeysRequest>,
     ) -> Result<Response<GetSigningKeysResponse>, Status> {
-        Err(Status::unimplemented("added together with login tokens"))
+        Ok(Response::new(GetSigningKeysResponse {
+            keys: vec![self.tokens.public_key()],
+        }))
+    }
+
+    async fn login_email(
+        &self,
+        request: Request<LoginEmailRequest>,
+    ) -> Result<Response<LoginEmailResponse>, Status> {
+        let LoginEmailRequest { email, password } = request.into_inner();
+        let wrong_login = || Status::unauthenticated("wrong email or password");
+
+        // 1. Do the email and password match?
+        let member_id = passwords::check(&self.pool, &email, &password)
+            .await
+            .map_err(database_error)?
+            .ok_or_else(wrong_login)?;
+
+        // 2. Load the member, because the token carries their roles.
+        let member = members::find(&self.pool, member_id)
+            .await
+            .map_err(database_error)?
+            .ok_or_else(wrong_login)?;
+
+        // 3. Sign a token for them.
+        let (access_token, expires_at) = self.tokens.sign(&member).map_err(|error| {
+            tracing::error!("cannot sign token: {error}");
+            Status::internal("cannot create session")
+        })?;
+
+        Ok(Response::new(LoginEmailResponse {
+            session: Some(Session {
+                access_token,
+                access_token_expires_at: Some(prost_types::Timestamp {
+                    seconds: expires_at as i64,
+                    nanos: 0,
+                }),
+                member: Some(member),
+            }),
+        }))
     }
 }

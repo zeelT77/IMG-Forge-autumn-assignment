@@ -5,8 +5,14 @@ edition = "2024"
 publish = false
 
 [dependencies]
+argon2 = "0.6"
 dotenvy = "0.15"
+ed25519-dalek = { version = "3", features = ["pem"] }
+getrandom = "0.4"
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 prost = "0.14"
+prost-types = "0.14"
+serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
 tonic = "0.14"

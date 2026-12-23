@@ -3,9 +3,10 @@ syntax = "proto3";
 package forge.identity.v1;
 
 import "forge/identity/v1/member.proto";
+import "google/protobuf/timestamp.proto";
 
 // Synchronous questions other services ask the kernel.
-// Login, sign-up, sessions and PAT RPCs are added in Phase 3 as they are built.
+// Sign-up, OAuth, refresh and PAT RPCs are added as they are built.
 service IdentityService {
   // Look up one member, e.g. Tracker verifying an unfamiliar assignee ID.
   rpc GetMember(GetMemberRequest) returns (GetMemberResponse);
@@ -14,6 +15,9 @@ service IdentityService {
   // Public keys so every service can verify access tokens locally,
   // without calling Identity on each request.
   rpc GetSigningKeys(GetSigningKeysRequest) returns (GetSigningKeysResponse);
+  // Log in with email and password. Fails with UNAUTHENTICATED, without saying
+  // whether the email or the password was wrong.
+  rpc LoginEmail(LoginEmailRequest) returns (LoginEmailResponse);
 }
 
 message GetMemberRequest {
@@ -46,4 +50,21 @@ message SigningKey {
   // JWT algorithm, e.g. "EdDSA".
   string algorithm = 2;
   string public_key_pem = 3;
+}
+
+message LoginEmailRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message LoginEmailResponse {
+  Session session = 1;
+}
+
+// What a member gets after logging in, by any method.
+message Session {
+  // Signed JWT. Claims: iss, sub (member_id), kind, roles, iat, exp.
+  string access_token = 1;
+  google.protobuf.Timestamp access_token_expires_at = 2;
+  Member member = 3;
 }

@@ -1,7 +1,7 @@
 # identity (Rust)
 
 The kernel: Members, roles, tokens, PATs and member events.
-Right now it answers `GetMember` and `BatchGetMembers` from Postgres.
+Right now it answers `GetMember`, `BatchGetMembers`, `LoginEmail` and `GetSigningKeys`.
 
 ```
 build.rs                 generates Rust types from ../contracts/proto
@@ -10,9 +10,11 @@ seed/dev.sql             sample members
 src/main.rs              connects to Postgres and starts the gRPC server
 src/db.rs                database address, login and migrations
 src/members.rs           SQL for reading members
+src/passwords.rs         storing and checking passwords (argon2)
+src/tokens.rs            signing and checking access tokens (EdDSA JWT, 60 minutes)
 src/service.rs           one function per rpc
-examples/                seed: add sample members; get_member: small test client
-tests/members.rs         tests against the real Postgres
+examples/                seed: add sample members; get_member, login: small test clients
+tests/                   tests against the real Postgres
 ```
 
 ## Run (from `identity/`)
@@ -20,9 +22,10 @@ tests/members.rs         tests against the real Postgres
 Start Postgres first: `docker compose up -d` in `deploy/`.
 
 ```bash
-cargo run --example seed          # once: adds the sample members
+cargo run --example seed          # adds the sample members, password forge-dev
 cargo run                         # server on 127.0.0.1:50051
 cargo run --example get_member    # in a second terminal
+cargo run --example login -- asha@example.com forge-dev
 cargo test
 ```
 
@@ -34,6 +37,10 @@ cargo test
 | `IDENTITY_DB_HOST` | `127.0.0.1` |
 | `IDENTITY_DB_PORT` | `5432` |
 | `IDENTITY_ADDR` | `127.0.0.1:50051` |
+| `IDENTITY_SIGNING_KEY_FILE` | `signing-key.pem`, created on first start |
+
+`signing-key.pem` is secret and git-ignored. Whoever has it can log in as anyone.
+Deleting it creates a new key and logs everyone out.
 
 If the repo is in a synced folder (OneDrive), set `CARGO_TARGET_DIR` to a folder outside it,
 because build output is hundreds of MB.

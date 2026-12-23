@@ -6,7 +6,7 @@ Each service generates its own types from these files; no service imports anothe
 ```
 proto/forge/
   identity/v1/member.proto            Member, MemberStatus, MemberKind
-  identity/v1/identity_service.proto  IdentityService: GetMember, BatchGetMembers, GetSigningKeys
+  identity/v1/identity_service.proto  IdentityService: GetMember, BatchGetMembers, GetSigningKeys, LoginEmail
   events/v1/envelope.proto            EventEnvelope wrapping every RabbitMQ message
   events/v1/member_events.proto       MemberChanged (member.created / updated / deactivated)
 ```
