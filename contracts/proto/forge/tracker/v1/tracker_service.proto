@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package forge.tracker.v1;
+
+import "forge/tracker/v1/project.proto";
+import "forge/tracker/v1/task.proto";
+
+// Every call needs an access token from Identity in the gRPC metadata:
+//   authorization: Bearer <token>
+// Projects and tasks the caller may not see are reported as NOT_FOUND.
+service TrackerService {
+  // Admin only. The lead also becomes a mentor of the project.
+  rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
+  // Admins see every project, others see the projects they belong to.
+  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
+  // Admin only. Asks Identity whether the member exists.
+  rpc AddProjectMember(AddProjectMemberRequest) returns (AddProjectMemberResponse);
+  // Mentors of the project and admins.
+  rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse);
+  rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+}
+
+message CreateProjectRequest {
+  string key = 1;
+  string name = 2;
+  string description = 3;
+  optional string github_repo = 4;
+  string lead_id = 5;
+}
+
+message CreateProjectResponse {
+  Project project = 1;
+}
+
+message ListProjectsRequest {}
+
+message ListProjectsResponse {
+  repeated Project projects = 1;
+}
+
+message AddProjectMemberRequest {
+  string project_key = 1;
+  string member_id = 2;
+  ProjectRole role = 3;
+}
+
+message AddProjectMemberResponse {
+  Person member = 1;
+}
+
+message CreateTaskRequest {
+  string project_key = 1;
+  string title = 2;
+  string description = 3;
+  string acceptance_criteria = 4;
+  // Defaults to medium.
+  TaskPriority priority = 5;
+  // Defaults to feature.
+  TaskType type = 6;
+}
+
+message CreateTaskResponse {
+  Task task = 1;
+}
+
+message GetTaskRequest {
+  // A key such as "CHK-142", or a task_id.
+  string task = 1;
+}
+
+message GetTaskResponse {
+  Task task = 1;
+}
+
+message ListTasksRequest {
+  string project_key = 1;
+  // Leave unset for every state.
+  TaskState state = 2;
+  // Defaults to 50, at most 100.
+  uint32 page_size = 3;
+  // next_page_token of the previous page. Empty for the first page.
+  string page_token = 4;
+}
+
+message ListTasksResponse {
+  repeated Task tasks = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}

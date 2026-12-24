@@ -1,0 +1,18 @@
+# Generates Go types from the shared contracts:  buf generate
+# The two plugins are pinned in go.mod, so nobody has to install them.
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: forge/tracker/gen
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: gen
+    opt: paths=source_relative
+  - local: [go, tool, protoc-gen-go-grpc]
+    out: gen
+    opt: paths=source_relative
+inputs:
+  - directory: ../contracts/proto

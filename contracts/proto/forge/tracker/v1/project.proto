@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package forge.tracker.v1;
+
+enum ProjectStatus {
+  PROJECT_STATUS_UNSPECIFIED = 0;
+  PROJECT_STATUS_ACTIVE = 1;
+  PROJECT_STATUS_ARCHIVED = 2;
+}
+
+// A role inside one project. Admin is platform-wide and comes from the token.
+enum ProjectRole {
+  PROJECT_ROLE_UNSPECIFIED = 0;
+  PROJECT_ROLE_MENTOR = 1;
+  PROJECT_ROLE_DEVELOPER = 2;
+}
+
+// What Tracker shows about a member. Copied from Identity into a small cache,
+// so it is still available when Identity is down.
+message Person {
+  string member_id = 1;
+  string name = 2;
+  optional string avatar_url = 3;
+}
+
+message Project {
+  string project_id = 1;
+  // Short and unique, e.g. "CHK". It names the project's tasks.
+  string key = 2;
+  string name = 3;
+  string description = 4;
+  // "owner/repo" on GitHub.
+  optional string github_repo = 5;
+  Person lead = 6;
+  ProjectStatus status = 7;
+}

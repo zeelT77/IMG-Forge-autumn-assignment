@@ -1,0 +1,134 @@
+package auth
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+
+	identityv1 "forge/tracker/gen/forge/identity/v1"
+)
+
+// fakeIdentity hands out one public key and counts how often it is asked.
+type fakeIdentity struct {
+	identityv1.IdentityServiceClient
+	publicPEM string
+	calls     int
+	down      bool
+}
+
+func (f *fakeIdentity) GetSigningKeys(
+	context.Context, *identityv1.GetSigningKeysRequest, ...grpc.CallOption,
+) (*identityv1.GetSigningKeysResponse, error) {
+	f.calls++
+	if f.down {
+		return nil, errors.New("connection refused")
+	}
+	return &identityv1.GetSigningKeysResponse{Keys: []*identityv1.SigningKey{
+		{KeyId: "key-1", Algorithm: "EdDSA", PublicKeyPem: f.publicPEM},
+	}}, nil
+}
+
+func setup(t *testing.T) (*fakeIdentity, ed25519.PrivateKey) {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	return &fakeIdentity{publicPEM: string(block)}, private
+}
+
+func sign(t *testing.T, key ed25519.PrivateKey, change func(jwt.MapClaims)) string {
+	t.Helper()
+	claims := jwt.MapClaims{
+		"iss": "forge-identity", "sub": "asha", "roles": []string{"admin"},
+		"exp": time.Now().Add(time.Hour).Unix(),
+	}
+	if change != nil {
+		change(claims)
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
+	token.Header["kid"] = "key-1"
+	text, err := token.SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text
+}
+
+func call(v *Verifier, authorization string) (Caller, codes.Code) {
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", authorization))
+	var caller Caller
+	_, err := v.Interceptor(ctx, nil, nil, func(ctx context.Context, _ any) (any, error) {
+		caller, _ = FromContext(ctx)
+		return nil, nil
+	})
+	return caller, status.Code(err)
+}
+
+func TestValidTokenWorksAfterIdentityStops(t *testing.T) {
+	identity, key := setup(t)
+	verifier := NewVerifier(identity)
+	token := "Bearer " + sign(t, key, nil)
+
+	caller, code := call(verifier, token)
+	if code != codes.OK || caller != (Caller{MemberID: "asha", IsAdmin: true}) {
+		t.Fatalf("got %+v, %v", caller, code)
+	}
+	identity.down = true
+	if _, code := call(verifier, token); code != codes.OK {
+		t.Fatalf("with Identity down: got %v", code)
+	}
+	if identity.calls != 1 {
+		t.Errorf("asked for keys %d times, want 1", identity.calls)
+	}
+}
+
+func TestBadTokensAreRejected(t *testing.T) {
+	identity, key := setup(t)
+	_, otherKey := setup(t)
+	unsigned, err := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.MapClaims{
+		"iss": "forge-identity", "sub": "asha", "exp": time.Now().Add(time.Hour).Unix(),
+	}).SignedString(jwt.UnsafeAllowNoneSignatureType)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, authorization := range map[string]string{
+		"empty":        "",
+		"not bearer":   sign(t, key, nil),
+		"garbage":      "Bearer abc",
+		"unsigned":     "Bearer " + unsigned,
+		"foreign key":  "Bearer " + sign(t, otherKey, nil),
+		"expired":      "Bearer " + sign(t, key, func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() }),
+		"no expiry":    "Bearer " + sign(t, key, func(c jwt.MapClaims) { delete(c, "exp") }),
+		"wrong issuer": "Bearer " + sign(t, key, func(c jwt.MapClaims) { c["iss"] = "someone-else" }),
+		"no subject":   "Bearer " + sign(t, key, func(c jwt.MapClaims) { delete(c, "sub") }),
+	} {
+		if _, code := call(NewVerifier(identity), authorization); code != codes.Unauthenticated {
+			t.Errorf("%s: got %v, want Unauthenticated", name, code)
+		}
+	}
+}
+
+func TestIdentityDownBeforeFirstKey(t *testing.T) {
+	identity, key := setup(t)
+	identity.down = true
+	if _, code := call(NewVerifier(identity), "Bearer "+sign(t, key, nil)); code != codes.Unavailable {
+		t.Errorf("got %v, want Unavailable", code)
+	}
+}

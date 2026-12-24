@@ -1,0 +1,70 @@
+// Tracker's server. Run it from tracker/:  go run ./cmd/tracker
+package main
+
+import (
+	"cmp"
+	"context"
+	"log/slog"
+	"net"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	identityv1 "forge/tracker/gen/forge/identity/v1"
+	trackerv1 "forge/tracker/gen/forge/tracker/v1"
+	"forge/tracker/internal/auth"
+	"forge/tracker/internal/service"
+	"forge/tracker/internal/store"
+)
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("tracker stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// 1. Connect to our own database.
+	config, err := store.Config()
+	if err != nil {
+		return err
+	}
+	db, err := store.Open(ctx, config)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	slog.Info("connected to the tracker database")
+
+	// 2. Prepare to call Identity. It connects when it is first needed.
+	identityAddr := cmp.Or(os.Getenv("IDENTITY_TARGET"), "127.0.0.1:50051")
+	conn, err := grpc.NewClient(identityAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	identity := identityv1.NewIdentityServiceClient(conn)
+
+	// 3. Start answering. The interceptor checks the token before every rpc.
+	addr := cmp.Or(os.Getenv("TRACKER_ADDR"), "127.0.0.1:50052")
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	server := grpc.NewServer(grpc.UnaryInterceptor(auth.NewVerifier(identity).Interceptor))
+	trackerv1.RegisterTrackerServiceServer(server, service.New(db, identity))
+
+	go func() {
+		<-ctx.Done()
+		server.GracefulStop()
+	}()
+	slog.Info("tracker listening", "addr", addr)
+	return server.Serve(listener)
+}
