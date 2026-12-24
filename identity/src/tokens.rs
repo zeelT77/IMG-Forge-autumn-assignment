@@ -18,7 +18,11 @@ use serde::{Deserialize, Serialize};
 use crate::proto::{self, Member, MemberKind};
 
 const ISSUER: &str = "forge-identity";
-const LIFETIME_SECONDS: u64 = 60 * 60;
+/// How long a token from a normal login works.
+pub const LOGIN_SECONDS: u64 = 60 * 60;
+/// How long a token from a PAT works. It is short, so that a revoked PAT stops
+/// working soon.
+pub const PAT_SECONDS: u64 = 5 * 60;
 
 /// What is written inside a token. Anyone can read it, but nobody can change it
 /// without breaking the signature.
@@ -32,6 +36,9 @@ pub struct Claims {
     pub kind: String,
     /// Platform roles, e.g. "admin". Project roles live in Tracker.
     pub roles: Vec<String>,
+    /// Only in tokens that came from a PAT: what the token may be used for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scopes: Option<Vec<String>>,
     /// Issued at and expires at, in seconds since 1970.
     pub iat: u64,
     pub exp: u64,
@@ -90,7 +97,13 @@ impl TokenSigner {
     }
 
     /// Makes a signed token for a member. Also returns when it expires.
-    pub fn sign(&self, member: &Member) -> Result<(String, u64), Box<dyn Error>> {
+    /// Pass scopes only for a token that came from a PAT.
+    pub fn sign(
+        &self,
+        member: &Member,
+        scopes: Option<Vec<String>>,
+        lifetime_seconds: u64,
+    ) -> Result<(String, u64), Box<dyn Error>> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
         let kind = match member.kind() {
             MemberKind::Bot => "bot",
@@ -101,8 +114,9 @@ impl TokenSigner {
             sub: member.member_id.clone(),
             kind: kind.to_string(),
             roles: member.platform_roles.clone(),
+            scopes,
             iat: now,
-            exp: now + LIFETIME_SECONDS,
+            exp: now + lifetime_seconds,
         };
 
         let mut header = Header::new(Algorithm::EdDSA);

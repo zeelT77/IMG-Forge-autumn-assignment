@@ -1,6 +1,7 @@
 pub mod db;
 pub mod members;
 pub mod passwords;
+pub mod pats;
 pub mod service;
 pub mod tokens;
 

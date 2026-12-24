@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	identityv1 "forge/tracker/gen/forge/identity/v1"
+	trackerv1 "forge/tracker/gen/forge/tracker/v1"
 )
 
 // fakeIdentity hands out one public key and counts how often it is asked.
@@ -71,9 +73,13 @@ func sign(t *testing.T, key ed25519.PrivateKey, change func(jwt.MapClaims)) stri
 }
 
 func call(v *Verifier, authorization string) (Caller, codes.Code) {
+	return callMethod(v, authorization, trackerv1.TrackerService_ListTasks_FullMethodName)
+}
+
+func callMethod(v *Verifier, authorization, method string) (Caller, codes.Code) {
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", authorization))
 	var caller Caller
-	_, err := v.Interceptor(ctx, nil, nil, func(ctx context.Context, _ any) (any, error) {
+	_, err := v.Interceptor(ctx, nil, &grpc.UnaryServerInfo{FullMethod: method}, func(ctx context.Context, _ any) (any, error) {
 		caller, _ = FromContext(ctx)
 		return nil, nil
 	})
@@ -121,6 +127,41 @@ func TestBadTokensAreRejected(t *testing.T) {
 	} {
 		if _, code := call(NewVerifier(identity), authorization); code != codes.Unauthenticated {
 			t.Errorf("%s: got %v, want Unauthenticated", name, code)
+		}
+	}
+}
+
+func TestScopesLimitWhatATokenMayCall(t *testing.T) {
+	identity, key := setup(t)
+	verifier := NewVerifier(identity)
+	const (
+		read    = trackerv1.TrackerService_GetTask_FullMethodName
+		write   = trackerv1.TrackerService_CreateTask_FullMethodName
+		approve = trackerv1.TrackerService_ApproveTask_FullMethodName
+	)
+	for name, test := range map[string]struct {
+		scopes  any
+		allowed []string
+	}{
+		"login":      {nil, []string{read, write, approve}},
+		"read":       {[]string{"tasks:read"}, []string{read}},
+		"write":      {[]string{"tasks:write"}, []string{write}},
+		"both":       {[]string{"tasks:read", "tasks:write"}, []string{read, write}},
+		"empty list": {[]string{}, nil},
+	} {
+		token := sign(t, key, func(c jwt.MapClaims) {
+			if test.scopes != nil {
+				c["scopes"] = test.scopes
+			}
+		})
+		for _, method := range []string{read, write, approve} {
+			want := codes.PermissionDenied
+			if slices.Contains(test.allowed, method) {
+				want = codes.OK
+			}
+			if _, code := callMethod(verifier, "Bearer "+token, method); code != want {
+				t.Errorf("%s token, %s: got %v, want %v", name, method, code, want)
+			}
 		}
 	}
 }

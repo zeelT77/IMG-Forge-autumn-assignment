@@ -1,0 +1,7 @@
+grpcio==1.86.1
+mcp==2.4.1
+protobuf==7.37.1
+
+# Only for generating code and testing
+grpcio-tools==1.86.1
+pytest==9.2.0

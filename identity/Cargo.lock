@@ -945,6 +945,7 @@ dependencies = [
  "prost-types",
  "protox",
  "serde",
+ "sha2",
  "sqlx",
  "tokio",
  "tonic",

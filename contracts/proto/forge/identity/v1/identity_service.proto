@@ -6,7 +6,7 @@ import "forge/identity/v1/member.proto";
 import "google/protobuf/timestamp.proto";
 
 // Synchronous questions other services ask the kernel.
-// Sign-up, OAuth, refresh and PAT RPCs are added as they are built.
+// Sign-up, OAuth and refresh RPCs are added as they are built.
 service IdentityService {
   // Look up one member, e.g. Tracker verifying an unfamiliar assignee ID.
   rpc GetMember(GetMemberRequest) returns (GetMemberResponse);
@@ -18,6 +18,17 @@ service IdentityService {
   // Log in with email and password. Fails with UNAUTHENTICATED, without saying
   // whether the email or the password was wrong.
   rpc LoginEmail(LoginEmailRequest) returns (LoginEmailResponse);
+
+  // Personal access tokens (PATs) let a program such as Claude Code act for a
+  // member. The first three need the member's access token in the metadata:
+  //   authorization: Bearer <token>
+  // A token that came from a PAT is refused, so a PAT cannot create more PATs.
+  rpc CreatePersonalAccessToken(CreatePersonalAccessTokenRequest) returns (CreatePersonalAccessTokenResponse);
+  rpc ListPersonalAccessTokens(ListPersonalAccessTokensRequest) returns (ListPersonalAccessTokensResponse);
+  rpc RevokePersonalAccessToken(RevokePersonalAccessTokenRequest) returns (RevokePersonalAccessTokenResponse);
+  // Swap a PAT for a short-lived access token that carries only its scopes.
+  // Fails with UNAUTHENTICATED if it is wrong, expired or revoked.
+  rpc ExchangePersonalAccessToken(ExchangePersonalAccessTokenRequest) returns (ExchangePersonalAccessTokenResponse);
 }
 
 message GetMemberRequest {
@@ -63,8 +74,56 @@ message LoginEmailResponse {
 
 // What a member gets after logging in, by any method.
 message Session {
-  // Signed JWT. Claims: iss, sub (member_id), kind, roles, iat, exp.
+  // Signed JWT. Claims: iss, sub (member_id), kind, roles, iat, exp, and scopes
+  // if the token came from a PAT.
   string access_token = 1;
   google.protobuf.Timestamp access_token_expires_at = 2;
   Member member = 3;
+}
+
+message PersonalAccessToken {
+  string token_id = 1;
+  // Chosen by the member, e.g. "Claude Code on my laptop".
+  string name = 2;
+  // "tasks:read" and "tasks:write".
+  repeated string scopes = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  // Not set if it was never used.
+  google.protobuf.Timestamp last_used_at = 6;
+}
+
+message CreatePersonalAccessTokenRequest {
+  string name = 1;
+  repeated string scopes = 2;
+  // 1 to 90. Defaults to 30.
+  uint32 expires_in_days = 3;
+}
+
+message CreatePersonalAccessTokenResponse {
+  // The secret itself. It is shown only this once: Identity keeps just a hash.
+  string secret = 1;
+  PersonalAccessToken token = 2;
+}
+
+message ListPersonalAccessTokensRequest {}
+
+message ListPersonalAccessTokensResponse {
+  // Newest first, without expired and revoked ones.
+  repeated PersonalAccessToken tokens = 1;
+}
+
+message RevokePersonalAccessTokenRequest {
+  string token_id = 1;
+}
+
+message RevokePersonalAccessTokenResponse {}
+
+message ExchangePersonalAccessTokenRequest {
+  string secret = 1;
+}
+
+message ExchangePersonalAccessTokenResponse {
+  Session session = 1;
+  repeated string scopes = 2;
 }

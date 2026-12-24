@@ -10,6 +10,10 @@ import "forge/tracker/v1/task.proto";
 //   authorization: Bearer <token>
 // Projects and tasks the caller may not see are reported as NOT_FOUND.
 //
+// A token made from a personal access token also has scopes. "tasks:read" allows
+// the calls that only read. "tasks:write" allows CreateTask, UpdateTask,
+// SubmitForReview, HandoffTask and AddComment. The other calls are refused.
+//
 // Calls that change a task accept expected_version. If someone else changed the
 // task since that version, the call fails with ABORTED and changes nothing.
 service TrackerService {
@@ -28,10 +32,16 @@ service TrackerService {
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
   // Open tasks assigned to the caller, from every project, most urgent first.
   rpc ListMyTasks(ListMyTasksRequest) returns (ListMyTasksResponse);
+  // Tasks whose key, title or description contains the text, newest change
+  // first, from every project the caller may see.
+  rpc SearchTasks(SearchTasksRequest) returns (SearchTasksResponse);
   // Mentors and admins may change everything here. The assigned developer may
   // only move the task between Todo, In Progress, In Review and Blocked.
   // Nobody can set Done here: that needs ApproveTask.
   rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);
+  // The assigned developer (or a mentor) says that the work is ready. Same as
+  // moving the task to In Review with UpdateTask.
+  rpc SubmitForReview(SubmitForReviewRequest) returns (SubmitForReviewResponse);
   // A mentor or admin gives the task to a developer of the project. Bots cannot.
   rpc HandoffTask(HandoffTaskRequest) returns (HandoffTaskResponse);
   // A mentor or admin approves a task that is In Review, which moves it to Done.
@@ -149,6 +159,26 @@ message UpdateTaskRequest {
 }
 
 message UpdateTaskResponse {
+  Task task = 1;
+}
+
+message SearchTasksRequest {
+  string query = 1;
+  // Leave empty for every project.
+  string project_key = 2;
+}
+
+message SearchTasksResponse {
+  // At most 50.
+  repeated Task tasks = 1;
+}
+
+message SubmitForReviewRequest {
+  string task = 1;
+  optional uint32 expected_version = 2;
+}
+
+message SubmitForReviewResponse {
   Task task = 1;
 }
 

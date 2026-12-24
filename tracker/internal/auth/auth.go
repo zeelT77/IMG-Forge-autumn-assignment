@@ -6,6 +6,7 @@ import (
 	"crypto"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -16,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	identityv1 "forge/tracker/gen/forge/identity/v1"
+	trackerv1 "forge/tracker/gen/forge/tracker/v1"
 )
 
 const issuer = "forge-identity"
@@ -25,6 +27,33 @@ type Caller struct {
 	MemberID string
 	IsAdmin  bool
 	IsBot    bool // bots may suggest, but never assign or approve
+	// Scopes limit a token that came from a personal access token. It is nil
+	// for a normal login, which may do everything the member may do.
+	Scopes *[]string
+}
+
+// methodScopes says which scope each rpc needs. A scoped token cannot use an
+// rpc that is missing here, so new rpcs are safe by default.
+var methodScopes = map[string]string{
+	trackerv1.TrackerService_ListProjects_FullMethodName:       "tasks:read",
+	trackerv1.TrackerService_ListProjectMembers_FullMethodName: "tasks:read",
+	trackerv1.TrackerService_GetTask_FullMethodName:            "tasks:read",
+	trackerv1.TrackerService_ListTasks_FullMethodName:          "tasks:read",
+	trackerv1.TrackerService_ListMyTasks_FullMethodName:        "tasks:read",
+	trackerv1.TrackerService_SearchTasks_FullMethodName:        "tasks:read",
+	trackerv1.TrackerService_CreateTask_FullMethodName:         "tasks:write",
+	trackerv1.TrackerService_UpdateTask_FullMethodName:         "tasks:write",
+	trackerv1.TrackerService_SubmitForReview_FullMethodName:    "tasks:write",
+	trackerv1.TrackerService_HandoffTask_FullMethodName:        "tasks:write",
+	trackerv1.TrackerService_AddComment_FullMethodName:         "tasks:write",
+}
+
+func (c Caller) mayCall(method string) bool {
+	if c.Scopes == nil {
+		return true
+	}
+	scope, ok := methodScopes[method]
+	return ok && slices.Contains(*c.Scopes, scope)
 }
 
 type callerKey struct{}
@@ -59,8 +88,9 @@ var errIdentityDown = errors.New("cannot get signing keys from Identity")
 // Verify checks the signature, issuer and expiry of a token.
 func (v *Verifier) Verify(ctx context.Context, token string) (Caller, error) {
 	var claims struct {
-		Kind  string   `json:"kind"`
-		Roles []string `json:"roles"`
+		Kind   string    `json:"kind"`
+		Roles  []string  `json:"roles"`
+		Scopes *[]string `json:"scopes"`
 		jwt.RegisteredClaims
 	}
 	findKey := func(t *jwt.Token) (any, error) {
@@ -80,7 +110,7 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Caller, error) {
 	}
 
 	// Anything that is not clearly a person counts as a bot.
-	caller := Caller{MemberID: claims.Subject, IsBot: claims.Kind != "human"}
+	caller := Caller{MemberID: claims.Subject, IsBot: claims.Kind != "human", Scopes: claims.Scopes}
 	for _, role := range claims.Roles {
 		if role == "admin" {
 			caller.IsAdmin = true
@@ -115,7 +145,7 @@ func (v *Verifier) key(ctx context.Context, keyID string) (crypto.PublicKey, err
 
 // Interceptor runs before every rpc and stops requests without a valid token.
 func (v *Verifier) Interceptor(
-	ctx context.Context, request any, _ *grpc.UnaryServerInfo, next grpc.UnaryHandler,
+	ctx context.Context, request any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler,
 ) (any, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	values := md.Get("authorization")
@@ -135,6 +165,9 @@ func (v *Verifier) Interceptor(
 		return nil, status.Error(codes.Unauthenticated, "access token has expired")
 	case err != nil:
 		return nil, status.Error(codes.Unauthenticated, "invalid access token")
+	}
+	if !caller.mayCall(info.FullMethod) {
+		return nil, status.Error(codes.PermissionDenied, "this personal access token does not allow that")
 	}
 	return next(WithCaller(ctx, caller), request)
 }

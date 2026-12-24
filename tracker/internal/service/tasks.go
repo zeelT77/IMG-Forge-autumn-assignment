@@ -174,6 +174,30 @@ func (t *Tracker) ListMyTasks(
 	return &trackerv1.ListMyTasksResponse{Tasks: tasksToProto(tasks)}, nil
 }
 
+func (t *Tracker) SearchTasks(
+	ctx context.Context, request *trackerv1.SearchTasksRequest,
+) (*trackerv1.SearchTasksResponse, error) {
+	caller, callerID, err := callerOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := strings.TrimSpace(request.GetQuery())
+	if query == "" {
+		return nil, status.Error(codes.InvalidArgument, "query is required")
+	}
+	projectKey := normalizeKey(request.GetProjectKey())
+	if projectKey != "" {
+		if _, _, err := t.projectAccess(ctx, projectKey); err != nil {
+			return nil, err
+		}
+	}
+	tasks, err := t.store.SearchTasks(ctx, query, projectKey, callerID, caller.IsAdmin)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &trackerv1.SearchTasksResponse{Tasks: tasksToProto(tasks)}, nil
+}
+
 // ---- Change ----
 
 func (t *Tracker) UpdateTask(
@@ -274,6 +298,36 @@ func checkMove(task *store.Task, newState string, can access) error {
 			"only mentors can move a task from %s to %s", task.State, newState)
 	}
 	return nil
+}
+
+func (t *Tracker) SubmitForReview(
+	ctx context.Context, request *trackerv1.SubmitForReviewRequest,
+) (*trackerv1.SubmitForReviewResponse, error) {
+	task, err := t.changeTask(ctx, request.GetTask(), request.ExpectedVersion,
+		func(task *store.Task, can access, callerID uuid.UUID) ([]store.Change, error) {
+			isAssignee := task.Assignee != nil && task.Assignee.ID == callerID
+			if !can.manage && !isAssignee {
+				return nil, status.Error(codes.PermissionDenied,
+					"only the assigned developer can submit this task for review")
+			}
+			switch task.State {
+			case "in_review":
+				return nil, status.Error(codes.FailedPrecondition, "the task is already in review")
+			case "done", "cancelled":
+				return nil, status.Errorf(codes.FailedPrecondition, "the task is already %s", task.State)
+			}
+			// The same rules as moving the card on the board.
+			if err := checkMove(task, "in_review", can); err != nil {
+				return nil, err
+			}
+			change := fromTo("state_changed", task.State, "in_review")
+			task.State = "in_review"
+			return []store.Change{change}, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return &trackerv1.SubmitForReviewResponse{Task: taskToProto(task)}, nil
 }
 
 func (t *Tracker) HandoffTask(

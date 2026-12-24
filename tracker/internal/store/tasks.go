@@ -173,3 +173,19 @@ func (s *Store) OpenTasksOf(ctx context.Context, memberID uuid.UUID) ([]Task, er
 		LIMIT 200`, memberID)
 	return pgx.CollectRows(rows, scanTask)
 }
+
+// SearchTasks finds tasks whose key, title or description contains the text.
+// strpos looks for plain text, so % and _ have no special meaning.
+func (s *Store) SearchTasks(
+	ctx context.Context, text, projectKey string, memberID uuid.UUID, seesEverything bool,
+) ([]Task, error) {
+	rows, _ := s.pool.Query(ctx, selectTask+`
+		WHERE (strpos(lower(t.title), lower($1)) > 0
+		       OR strpos(lower(t.description), lower($1)) > 0
+		       OR strpos(lower(p.key || '-' || t.number), lower($1)) > 0)
+		  AND ($2 = '' OR p.key = $2)
+		  AND ($4 OR p.id IN (SELECT project_id FROM project_memberships WHERE member_id = $3))
+		ORDER BY t.updated_at DESC, t.id
+		LIMIT 50`, text, projectKey, memberID, seesEverything)
+	return pgx.CollectRows(rows, scanTask)
+}

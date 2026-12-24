@@ -42,8 +42,11 @@ go test ./...           # needs only Postgres
 | See the project, comment | yes | yes | yes | no (`NOT_FOUND`) |
 
 - A developer moves their own tasks between Todo, In Progress, In Review and Blocked.
+- `SubmitForReview` does the same as moving a task to In Review.
 - Done is only reached with `ApproveTask`, from In Review.
 - Bots can never hand off or approve a task.
+- A token from a personal access token can only use the rpcs that its scopes allow. It can
+  never approve a task or manage projects.
 - An edit with an old `expected_version` fails with `ABORTED`.
 
 ## Settings

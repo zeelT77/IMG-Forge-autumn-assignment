@@ -70,7 +70,9 @@ func main() {
 	move(asMeera, tracker, key, trackerv1.TaskState_TASK_STATE_IN_PROGRESS)
 	_, err = tracker.AddComment(asMeera, &trackerv1.AddCommentRequest{Task: key, Body: "The switch works now"})
 	check(err)
-	move(asMeera, tracker, key, trackerv1.TaskState_TASK_STATE_IN_REVIEW)
+	submitted, err := tracker.SubmitForReview(asMeera, &trackerv1.SubmitForReviewRequest{Task: key})
+	check(err)
+	fmt.Println("   submitted, now", submitted.GetTask().GetState())
 
 	fmt.Println("6. Meera tries to approve her own task")
 	_, err = tracker.ApproveTask(asMeera, &trackerv1.ApproveTaskRequest{Task: key})

@@ -240,6 +240,93 @@ func TestApprovalRules(t *testing.T) {
 	wantCode(t, approve(as(asha)), codes.OK)
 }
 
+func TestSubmitForReview(t *testing.T) {
+	tracker, _ := setupProject(t)
+	task := createTask(t, tracker, "Dark mode").GetKey()
+	submit := func(caller string, version *uint32) (*trackerv1.Task, error) {
+		response, err := tracker.SubmitForReview(as(caller),
+			&trackerv1.SubmitForReviewRequest{Task: task, ExpectedVersion: version})
+		return response.GetTask(), err
+	}
+	_, err := submit(ravi, nil) // nobody has worked on it
+	wantCode(t, err, codes.FailedPrecondition)
+	_, err = submit(meera, nil) // not assigned to her yet
+	wantCode(t, err, codes.PermissionDenied)
+
+	mustHandoff(t, tracker, task, meera)
+	mustMove(t, tracker, meera, task, inProgress)
+	old := uint32(1)
+	_, err = submit(meera, &old)
+	wantCode(t, err, codes.Aborted)
+	submitted, err := submit(meera, nil)
+	if err != nil || submitted.GetState() != inReview {
+		t.Fatalf("got %v, %v", submitted, err)
+	}
+	_, err = submit(meera, nil) // twice
+	wantCode(t, err, codes.FailedPrecondition)
+
+	details, err := tracker.GetTask(as(meera), &trackerv1.GetTaskRequest{Task: task})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := details.GetTimeline()[len(details.GetTimeline())-1]
+	if last.GetType() != "state_changed" || last.GetData()["to"] != "in_review" || last.GetActor().GetName() != "Meera" {
+		t.Errorf("last timeline entry: %v", last)
+	}
+
+	mustMove(t, tracker, ravi, task, cancelled)
+	_, err = submit(ravi, nil)
+	wantCode(t, err, codes.FailedPrecondition)
+}
+
+func TestSearchTasks(t *testing.T) {
+	tracker, _ := setupProject(t)
+	if _, err := tracker.CreateProject(as(asha), &trackerv1.CreateProjectRequest{
+		Key: "NB", Name: "Noticeboard", LeadId: ravi,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, request := range []*trackerv1.CreateTaskRequest{
+		{ProjectKey: "CHK", Title: "Dark mode"},
+		{ProjectKey: "CHK", Title: "Fix login", Description: "Broken in DARK theme"},
+		{ProjectKey: "CHK", Title: "100% width"},
+		{ProjectKey: "NB", Title: "Dark sidebar"},
+	} {
+		if _, err := tracker.CreateTask(as(ravi), request); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct {
+		caller, query, project string
+		want                   []string
+	}{
+		{ravi, "dark", "", []string{"NB-1", "CHK-2", "CHK-1"}},
+		{asha, "dark", "", []string{"NB-1", "CHK-2", "CHK-1"}},
+		{meera, "dark", "", []string{"CHK-2", "CHK-1"}}, // not in NB
+		{ravi, "dark", "nb", []string{"NB-1"}},
+		{ravi, "chk-3", "", []string{"CHK-3"}},
+		{ravi, "%", "", []string{"CHK-3"}}, // plain text, not a wildcard
+		{nobody, "dark", "", nil},
+	} {
+		response, err := tracker.SearchTasks(as(test.caller),
+			&trackerv1.SearchTasksRequest{Query: test.query, ProjectKey: test.project})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, task := range response.GetTasks() {
+			got = append(got, task.GetKey())
+		}
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%q in %q: got %v, want %v", test.query, test.project, got, test.want)
+		}
+	}
+	_, err := tracker.SearchTasks(as(meera), &trackerv1.SearchTasksRequest{Query: "dark", ProjectKey: "NB"})
+	wantCode(t, err, codes.NotFound)
+	_, err = tracker.SearchTasks(as(meera), &trackerv1.SearchTasksRequest{Query: " "})
+	wantCode(t, err, codes.InvalidArgument)
+}
+
 func TestInternalCommentsAreForMentors(t *testing.T) {
 	tracker, _ := setupProject(t)
 	task := createTask(t, tracker, "Dark mode").GetKey()

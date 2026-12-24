@@ -6,11 +6,11 @@ Each service generates its own types from these files; no service imports anothe
 ```
 proto/forge/
   identity/v1/member.proto            Member, MemberStatus, MemberKind
-  identity/v1/identity_service.proto  IdentityService: GetMember, BatchGetMembers, GetSigningKeys, LoginEmail
+  identity/v1/identity_service.proto  IdentityService: GetMember, BatchGetMembers, GetSigningKeys, LoginEmail, PATs
   tracker/v1/project.proto            Project, Person, ProjectRole
   tracker/v1/task.proto               Task, TaskState, TaskPriority, TaskType
   tracker/v1/activity.proto           Comment, Activity (the timeline)
-  tracker/v1/tracker_service.proto    TrackerService: projects, tasks, handoff, approval, comments
+  tracker/v1/tracker_service.proto    TrackerService: projects, tasks, search, review, handoff, comments
   events/v1/envelope.proto            EventEnvelope wrapping every RabbitMQ message
   events/v1/member_events.proto       MemberChanged (member.created / updated / deactivated)
 ```
