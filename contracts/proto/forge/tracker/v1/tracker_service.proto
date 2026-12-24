@@ -2,12 +2,16 @@ syntax = "proto3";
 
 package forge.tracker.v1;
 
+import "forge/tracker/v1/activity.proto";
 import "forge/tracker/v1/project.proto";
 import "forge/tracker/v1/task.proto";
 
 // Every call needs an access token from Identity in the gRPC metadata:
 //   authorization: Bearer <token>
 // Projects and tasks the caller may not see are reported as NOT_FOUND.
+//
+// Calls that change a task accept expected_version. If someone else changed the
+// task since that version, the call fails with ABORTED and changes nothing.
 service TrackerService {
   // Admin only. The lead also becomes a mentor of the project.
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
@@ -15,10 +19,25 @@ service TrackerService {
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
   // Admin only. Asks Identity whether the member exists.
   rpc AddProjectMember(AddProjectMemberRequest) returns (AddProjectMemberResponse);
+  // Everyone in a project and their roles, e.g. to choose an assignee.
+  rpc ListProjectMembers(ListProjectMembersRequest) returns (ListProjectMembersResponse);
   // Mentors of the project and admins.
   rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse);
+  // The task with the comments the caller may see, and its timeline.
   rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  // Open tasks assigned to the caller, from every project, most urgent first.
+  rpc ListMyTasks(ListMyTasksRequest) returns (ListMyTasksResponse);
+  // Mentors and admins may change everything here. The assigned developer may
+  // only move the task between Todo, In Progress, In Review and Blocked.
+  // Nobody can set Done here: that needs ApproveTask.
+  rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);
+  // A mentor or admin gives the task to a developer of the project. Bots cannot.
+  rpc HandoffTask(HandoffTaskRequest) returns (HandoffTaskResponse);
+  // A mentor or admin approves a task that is In Review, which moves it to Done.
+  // Bots cannot.
+  rpc ApproveTask(ApproveTaskRequest) returns (ApproveTaskResponse);
+  rpc AddComment(AddCommentRequest) returns (AddCommentResponse);
 }
 
 message CreateProjectRequest {
@@ -49,6 +68,19 @@ message AddProjectMemberResponse {
   Person member = 1;
 }
 
+message ListProjectMembersRequest {
+  string project_key = 1;
+}
+
+message ListProjectMembersResponse {
+  repeated ProjectMember members = 1;
+}
+
+message ProjectMember {
+  Person person = 1;
+  repeated ProjectRole roles = 2;
+}
+
 message CreateTaskRequest {
   string project_key = 1;
   string title = 2;
@@ -71,6 +103,10 @@ message GetTaskRequest {
 
 message GetTaskResponse {
   Task task = 1;
+  // Oldest first.
+  repeated Comment comments = 2;
+  // Oldest first.
+  repeated Activity timeline = 3;
 }
 
 message ListTasksRequest {
@@ -81,10 +117,71 @@ message ListTasksRequest {
   uint32 page_size = 3;
   // next_page_token of the previous page. Empty for the first page.
   string page_token = 4;
+  // Leave unset for every priority.
+  TaskPriority priority = 5;
+  // Leave empty for every assignee.
+  string assignee_id = 6;
 }
 
 message ListTasksResponse {
   repeated Task tasks = 1;
   // Empty on the last page.
   string next_page_token = 2;
+}
+
+message ListMyTasksRequest {}
+
+message ListMyTasksResponse {
+  repeated Task tasks = 1;
+}
+
+// Fields that are not set stay as they are.
+message UpdateTaskRequest {
+  // A key such as "CHK-142", or a task_id.
+  string task = 1;
+  optional uint32 expected_version = 2;
+  optional string title = 3;
+  optional string description = 4;
+  optional string acceptance_criteria = 5;
+  optional TaskState state = 6;
+  optional TaskPriority priority = 7;
+  optional TaskType type = 8;
+}
+
+message UpdateTaskResponse {
+  Task task = 1;
+}
+
+message HandoffTaskRequest {
+  string task = 1;
+  optional uint32 expected_version = 2;
+  string assignee_id = 3;
+  string note = 4;
+}
+
+message HandoffTaskResponse {
+  Task task = 1;
+}
+
+message ApproveTaskRequest {
+  string task = 1;
+  optional uint32 expected_version = 2;
+}
+
+message ApproveTaskResponse {
+  Task task = 1;
+}
+
+message AddCommentRequest {
+  string task = 1;
+  // Markdown.
+  string body = 2;
+  // Defaults to public. Developers can only write public comments.
+  CommentVisibility visibility = 3;
+  // Members mentioned with @. They must be able to see the comment.
+  repeated string mentioned_member_ids = 4;
+}
+
+message AddCommentResponse {
+  Comment comment = 1;
 }

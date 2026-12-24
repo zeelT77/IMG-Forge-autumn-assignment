@@ -56,18 +56,49 @@ func main() {
 	check(err)
 	fmt.Println("   created", created.GetTask().GetKey())
 
-	fmt.Println("4. Meera (developer) tries to create a task")
+	key := created.GetTask().GetKey()
+
+	fmt.Println("4. Ravi hands it to Meera, with a note")
+	assigned, err := tracker.HandoffTask(asRavi, &trackerv1.HandoffTaskRequest{
+		Task: key, AssigneeId: meera, Note: "Start with the settings page",
+	})
+	check(err)
+	fmt.Println("   now assigned to", assigned.GetTask().GetAssignee().GetName())
+
+	fmt.Println("5. Meera works on it, comments, and sends it to review")
 	asMeera := login(identity, "meera@example.com")
-	_, err = tracker.CreateTask(asMeera, &trackerv1.CreateTaskRequest{ProjectKey: "CHK", Title: "My own task"})
+	move(asMeera, tracker, key, trackerv1.TaskState_TASK_STATE_IN_PROGRESS)
+	_, err = tracker.AddComment(asMeera, &trackerv1.AddCommentRequest{Task: key, Body: "The switch works now"})
+	check(err)
+	move(asMeera, tracker, key, trackerv1.TaskState_TASK_STATE_IN_REVIEW)
+
+	fmt.Println("6. Meera tries to approve her own task")
+	_, err = tracker.ApproveTask(asMeera, &trackerv1.ApproveTaskRequest{Task: key})
 	fmt.Printf("   refused: %s\n", status.Convert(err).Message())
 
-	fmt.Println("5. Meera lists the tasks")
-	list, err := tracker.ListTasks(asMeera, &trackerv1.ListTasksRequest{ProjectKey: "CHK"})
+	fmt.Println("7. Ravi approves it")
+	approved, err := tracker.ApproveTask(asRavi, &trackerv1.ApproveTaskRequest{Task: key})
 	check(err)
-	for _, task := range list.GetTasks() {
-		fmt.Printf("   %-7s %-20s %-22s by %s\n",
-			task.GetKey(), task.GetTitle(), task.GetState(), task.GetCreatedBy().GetName())
+	fmt.Println("   now", approved.GetTask().GetState())
+
+	fmt.Printf("\nTimeline of %s\n", key)
+	details, err := tracker.GetTask(asRavi, &trackerv1.GetTaskRequest{Task: key})
+	check(err)
+	for _, a := range details.GetTimeline() {
+		what := a.GetType()
+		if a.GetToPerson() != nil {
+			what += " to " + a.GetToPerson().GetName()
+		} else if a.GetData()["to"] != "" {
+			what += ": " + a.GetData()["from"] + " -> " + a.GetData()["to"]
+		}
+		fmt.Printf("   %s  %-8s %s\n", a.GetCreatedAt().AsTime().Local().Format("15:04:05"), a.GetActor().GetName(), what)
 	}
+}
+
+func move(ctx context.Context, tracker trackerv1.TrackerServiceClient, task string, state trackerv1.TaskState) {
+	_, err := tracker.UpdateTask(ctx, &trackerv1.UpdateTaskRequest{Task: task, State: &state})
+	check(err)
+	fmt.Println("   moved to", state)
 }
 
 func connect(addr string) *grpc.ClientConn {

@@ -45,6 +45,10 @@ var (
 		trackerv1.TaskPriority_TASK_PRIORITY_HIGH:   "high",
 		trackerv1.TaskPriority_TASK_PRIORITY_URGENT: "urgent",
 	}
+	visibilityNames = map[trackerv1.CommentVisibility]string{
+		trackerv1.CommentVisibility_COMMENT_VISIBILITY_PUBLIC:   "public",
+		trackerv1.CommentVisibility_COMMENT_VISIBILITY_INTERNAL: "internal",
+	}
 	typeNames = map[trackerv1.TaskType]string{
 		trackerv1.TaskType_TASK_TYPE_FEATURE: "feature",
 		trackerv1.TaskType_TASK_TYPE_BUG:     "bug",
@@ -68,6 +72,13 @@ func personToProto(p store.Person) *trackerv1.Person {
 	return &trackerv1.Person{MemberId: p.ID.String(), Name: p.Name, AvatarUrl: p.AvatarURL}
 }
 
+func optionalPerson(p *store.Person) *trackerv1.Person {
+	if p == nil {
+		return nil
+	}
+	return personToProto(*p)
+}
+
 func projectToProto(p store.Project) *trackerv1.Project {
 	return &trackerv1.Project{
 		ProjectId:   p.ID.String(),
@@ -81,7 +92,7 @@ func projectToProto(p store.Project) *trackerv1.Project {
 }
 
 func taskToProto(t store.Task) *trackerv1.Task {
-	task := &trackerv1.Task{
+	return &trackerv1.Task{
 		TaskId:             t.ID.String(),
 		Key:                fmt.Sprintf("%s-%d", t.ProjectKey, t.Number),
 		Title:              t.Title,
@@ -91,12 +102,44 @@ func taskToProto(t store.Task) *trackerv1.Task {
 		Priority:           enumOf(priorityNames, t.Priority),
 		Type:               enumOf(typeNames, t.Type),
 		CreatedBy:          personToProto(t.CreatedBy),
+		Assignee:           optionalPerson(t.Assignee),
 		Version:            uint32(t.Version),
 		CreatedAt:          timestamppb.New(t.CreatedAt),
 		UpdatedAt:          timestamppb.New(t.UpdatedAt),
 	}
-	if t.Assignee != nil {
-		task.Assignee = personToProto(*t.Assignee)
+}
+
+func tasksToProto(tasks []store.Task) []*trackerv1.Task {
+	var result []*trackerv1.Task
+	for _, task := range tasks {
+		result = append(result, taskToProto(task))
 	}
-	return task
+	return result
+}
+
+func commentToProto(c store.Comment) *trackerv1.Comment {
+	comment := &trackerv1.Comment{
+		CommentId:  c.ID.String(),
+		Author:     personToProto(c.Author),
+		Body:       c.Body,
+		Visibility: enumOf(visibilityNames, c.Visibility),
+		CreatedAt:  timestamppb.New(c.CreatedAt),
+	}
+	for _, member := range c.Mentions {
+		comment.Mentions = append(comment.Mentions, personToProto(member))
+	}
+	return comment
+}
+
+func activityToProto(a store.Activity) *trackerv1.Activity {
+	return &trackerv1.Activity{
+		ActivityId: a.ID.String(),
+		Type:       a.Type,
+		Actor:      optionalPerson(a.Actor),
+		Data:       a.Data,
+		FromPerson: optionalPerson(a.FromPerson),
+		ToPerson:   optionalPerson(a.ToPerson),
+		LinkUrl:    a.LinkURL,
+		CreatedAt:  timestamppb.New(a.CreatedAt),
+	}
 }

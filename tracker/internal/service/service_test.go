@@ -58,6 +58,11 @@ func (f *fakeIdentity) GetMember(
 	}}, nil
 }
 
+// bot has every permission of an admin, except being a person.
+func bot() context.Context {
+	return auth.WithCaller(context.Background(), auth.Caller{MemberID: asha, IsAdmin: true, IsBot: true})
+}
+
 func as(memberID string) context.Context {
 	return auth.WithCaller(context.Background(), auth.Caller{MemberID: memberID, IsAdmin: memberID == asha})
 }

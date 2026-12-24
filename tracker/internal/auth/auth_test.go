@@ -55,7 +55,7 @@ func setup(t *testing.T) (*fakeIdentity, ed25519.PrivateKey) {
 func sign(t *testing.T, key ed25519.PrivateKey, change func(jwt.MapClaims)) string {
 	t.Helper()
 	claims := jwt.MapClaims{
-		"iss": "forge-identity", "sub": "asha", "roles": []string{"admin"},
+		"iss": "forge-identity", "sub": "asha", "kind": "human", "roles": []string{"admin"},
 		"exp": time.Now().Add(time.Hour).Unix(),
 	}
 	if change != nil {
@@ -121,6 +121,16 @@ func TestBadTokensAreRejected(t *testing.T) {
 	} {
 		if _, code := call(NewVerifier(identity), authorization); code != codes.Unauthenticated {
 			t.Errorf("%s: got %v, want Unauthenticated", name, code)
+		}
+	}
+}
+
+func TestOnlyHumanTokensAreHuman(t *testing.T) {
+	identity, key := setup(t)
+	for kind, wantBot := range map[string]bool{"human": false, "bot": true, "": true} {
+		token := sign(t, key, func(c jwt.MapClaims) { c["kind"] = kind })
+		if caller, _ := call(NewVerifier(identity), "Bearer "+token); caller.IsBot != wantBot {
+			t.Errorf("kind %q: IsBot = %v, want %v", kind, caller.IsBot, wantBot)
 		}
 	}
 }

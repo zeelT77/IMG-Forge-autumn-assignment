@@ -9,7 +9,8 @@ proto/forge/
   identity/v1/identity_service.proto  IdentityService: GetMember, BatchGetMembers, GetSigningKeys, LoginEmail
   tracker/v1/project.proto            Project, Person, ProjectRole
   tracker/v1/task.proto               Task, TaskState, TaskPriority, TaskType
-  tracker/v1/tracker_service.proto    TrackerService: projects, members and tasks
+  tracker/v1/activity.proto           Comment, Activity (the timeline)
+  tracker/v1/tracker_service.proto    TrackerService: projects, tasks, handoff, approval, comments
   events/v1/envelope.proto            EventEnvelope wrapping every RabbitMQ message
   events/v1/member_events.proto       MemberChanged (member.created / updated / deactivated)
 ```

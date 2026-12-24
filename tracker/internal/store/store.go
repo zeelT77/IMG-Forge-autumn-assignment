@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -51,22 +50,10 @@ type Project struct {
 	Status      string
 }
 
-// Task is one row of tasks, with the people on it.
-type Task struct {
-	ID                 uuid.UUID
-	ProjectKey         string
-	Number             int32
-	Title              string
-	Description        string
-	AcceptanceCriteria string
-	State              string
-	Priority           string
-	Type               string
-	CreatedBy          Person
-	Assignee           *Person
-	Version            int32
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+// ProjectMember is a person in a project, with all their roles there.
+type ProjectMember struct {
+	Person
+	Roles []string
 }
 
 // Store runs queries on the Tracker database.
@@ -230,6 +217,23 @@ func (s *Store) AddProjectMember(ctx context.Context, projectID, memberID uuid.U
 	return err
 }
 
+// ProjectMembers lists everyone in a project.
+func (s *Store) ProjectMembers(ctx context.Context, projectID uuid.UUID) ([]ProjectMember, error) {
+	rows, _ := s.pool.Query(ctx, `
+		SELECT pm.member_id, COALESCE(m.name, ''), m.avatar_url,
+		       array_agg(pm.role_code::text ORDER BY pm.role_code)
+		FROM project_memberships pm
+		LEFT JOIN member_cache m ON m.member_id = pm.member_id
+		WHERE pm.project_id = $1
+		GROUP BY pm.member_id, m.name, m.avatar_url
+		ORDER BY m.name, pm.member_id`, projectID)
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ProjectMember, error) {
+		var m ProjectMember
+		err := row.Scan(&m.ID, &m.Name, &m.AvatarURL, &m.Roles)
+		return m, err
+	})
+}
+
 // Roles returns the roles that a member has in a project. None means no access.
 func (s *Store) Roles(ctx context.Context, projectKey string, memberID uuid.UUID) ([]string, error) {
 	rows, _ := s.pool.Query(ctx, `
@@ -238,83 +242,6 @@ func (s *Store) Roles(ctx context.Context, projectKey string, memberID uuid.UUID
 		JOIN projects p ON p.id = pm.project_id
 		WHERE p.key = $1 AND pm.member_id = $2`, projectKey, memberID)
 	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
-// ---- Tasks ----
-
-const selectTask = `
-	SELECT t.id, p.key, t.number, t.title, t.description, t.acceptance_criteria,
-	       t.state, t.priority, t.type, t.version, t.created_at, t.updated_at,
-	       t.created_by, COALESCE(c.name, ''), c.avatar_url,
-	       t.assignee_id, COALESCE(a.name, ''), a.avatar_url
-	FROM tasks t
-	JOIN projects p ON p.id = t.project_id
-	LEFT JOIN member_cache c ON c.member_id = t.created_by
-	LEFT JOIN member_cache a ON a.member_id = t.assignee_id`
-
-func scanTask(row pgx.CollectableRow) (Task, error) {
-	var t Task
-	var assigneeID *uuid.UUID
-	var assignee Person
-	err := row.Scan(&t.ID, &t.ProjectKey, &t.Number, &t.Title, &t.Description, &t.AcceptanceCriteria,
-		&t.State, &t.Priority, &t.Type, &t.Version, &t.CreatedAt, &t.UpdatedAt,
-		&t.CreatedBy.ID, &t.CreatedBy.Name, &t.CreatedBy.AvatarURL,
-		&assigneeID, &assignee.Name, &assignee.AvatarURL)
-	if assigneeID != nil {
-		assignee.ID = *assigneeID
-		t.Assignee = &assignee
-	}
-	return t, err
-}
-
-// CreateTask adds a task and gives it the project's next number.
-func (s *Store) CreateTask(ctx context.Context, projectID uuid.UUID, t Task) (Task, error) {
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		// The UPDATE locks the project row until the end of the transaction,
-		// so two tasks created together cannot get the same number.
-		err := tx.QueryRow(ctx, `
-			UPDATE projects SET next_task_number = next_task_number + 1
-			WHERE id = $1
-			RETURNING next_task_number - 1`, projectID).Scan(&t.Number)
-		if err != nil {
-			return err
-		}
-		return tx.QueryRow(ctx, `
-			INSERT INTO tasks (project_id, number, title, description, acceptance_criteria,
-			                   priority, type, created_by, position)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-			RETURNING id`,
-			projectID, t.Number, t.Title, t.Description, t.AcceptanceCriteria,
-			t.Priority, t.Type, t.CreatedBy.ID, float64(t.Number)).Scan(&t.ID)
-	})
-	if err != nil {
-		return Task{}, notFound(err)
-	}
-	return s.TaskByID(ctx, t.ID)
-}
-
-// TaskByID finds a task by its uuid.
-func (s *Store) TaskByID(ctx context.Context, id uuid.UUID) (Task, error) {
-	rows, _ := s.pool.Query(ctx, selectTask+" WHERE t.id = $1", id)
-	t, err := pgx.CollectExactlyOneRow(rows, scanTask)
-	return t, notFound(err)
-}
-
-// TaskByKey finds a task by its project key and number, e.g. CHK and 142.
-func (s *Store) TaskByKey(ctx context.Context, projectKey string, number int32) (Task, error) {
-	rows, _ := s.pool.Query(ctx, selectTask+" WHERE p.key = $1 AND t.number = $2", projectKey, number)
-	t, err := pgx.CollectExactlyOneRow(rows, scanTask)
-	return t, notFound(err)
-}
-
-// Tasks lists a project's tasks in order of number, starting after a number.
-// An empty state means every state.
-func (s *Store) Tasks(ctx context.Context, projectID uuid.UUID, state string, after int32, limit int) ([]Task, error) {
-	rows, _ := s.pool.Query(ctx, selectTask+`
-		WHERE t.project_id = $1 AND t.number > $2 AND ($3 = '' OR t.state::text = $3)
-		ORDER BY t.number
-		LIMIT $4`, projectID, after, state, limit)
-	return pgx.CollectRows(rows, scanTask)
 }
 
 func notFound(err error) error {

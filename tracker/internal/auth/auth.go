@@ -24,6 +24,7 @@ const issuer = "forge-identity"
 type Caller struct {
 	MemberID string
 	IsAdmin  bool
+	IsBot    bool // bots may suggest, but never assign or approve
 }
 
 type callerKey struct{}
@@ -58,6 +59,7 @@ var errIdentityDown = errors.New("cannot get signing keys from Identity")
 // Verify checks the signature, issuer and expiry of a token.
 func (v *Verifier) Verify(ctx context.Context, token string) (Caller, error) {
 	var claims struct {
+		Kind  string   `json:"kind"`
 		Roles []string `json:"roles"`
 		jwt.RegisteredClaims
 	}
@@ -77,7 +79,8 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Caller, error) {
 		return Caller{}, errors.New("token has no subject")
 	}
 
-	caller := Caller{MemberID: claims.Subject}
+	// Anything that is not clearly a person counts as a bot.
+	caller := Caller{MemberID: claims.Subject, IsBot: claims.Kind != "human"}
 	for _, role := range claims.Roles {
 		if role == "admin" {
 			caller.IsAdmin = true

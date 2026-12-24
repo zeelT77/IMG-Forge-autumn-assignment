@@ -1,23 +1,24 @@
 # tracker (Go)
 
-Projects, project roles and tasks. Comments, handoffs and the timeline come next.
+Projects, project roles, tasks, handoffs, comments and the timeline.
 
 ```
 buf.gen.yaml                 generates Go types from ../contracts/proto into gen/
 cmd/tracker/main.go          connects everything and starts the gRPC server
 cmd/demo/main.go             a tour with the sample members
 internal/auth/               checks Identity's tokens
-internal/service/            one method per rpc, and the permission checks
+internal/service/service.go  projects, members and permission checks
+internal/service/tasks.go    everything about tasks
 internal/store/              all of the SQL
 internal/store/migrations/   SQL that creates the tables, run once at startup
 ```
 
-## Set up (from `tracker/`, once, and again when a contract changes)
+## Set up (from `tracker/`)
+
+Once, and again whenever a contract changes:
 
 ```bash
-go mod download google.golang.org/grpc google.golang.org/grpc/cmd/protoc-gen-go-grpc google.golang.org/protobuf
 buf generate
-go mod tidy
 ```
 
 ## Run
@@ -35,8 +36,15 @@ go test ./...           # needs only Postgres
 | | Admin | Mentor of the project | Developer of the project | Others |
 |---|---|---|---|---|
 | Create projects, add members | yes | no | no | no |
-| Create tasks | yes | yes | no | no |
-| See the project and its tasks | yes | yes | yes | no (`NOT_FOUND`) |
+| Create, edit, hand off and approve tasks | yes | yes | no | no |
+| Move a task | yes | yes | only their own | no |
+| Read and write internal comments | yes | yes | no | no |
+| See the project, comment | yes | yes | yes | no (`NOT_FOUND`) |
+
+- A developer moves their own tasks between Todo, In Progress, In Review and Blocked.
+- Done is only reached with `ApproveTask`, from In Review.
+- Bots can never hand off or approve a task.
+- An edit with an old `expected_version` fails with `ABORTED`.
 
 ## Settings
 

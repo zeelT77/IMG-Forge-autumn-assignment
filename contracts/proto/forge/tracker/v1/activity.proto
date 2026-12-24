@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package forge.tracker.v1;
+
+import "forge/tracker/v1/project.proto";
+import "google/protobuf/timestamp.proto";
+
+enum CommentVisibility {
+  COMMENT_VISIBILITY_UNSPECIFIED = 0;
+  // Everyone in the project.
+  COMMENT_VISIBILITY_PUBLIC = 1;
+  // Only the project's mentors and admins.
+  COMMENT_VISIBILITY_INTERNAL = 2;
+}
+
+message Comment {
+  string comment_id = 1;
+  Person author = 2;
+  // Markdown.
+  string body = 3;
+  CommentVisibility visibility = 4;
+  repeated Person mentions = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+// One line of a task's timeline.
+message Activity {
+  string activity_id = 1;
+  // What happened: "created", "state_changed", "priority_changed",
+  // "type_changed", "edited", "handoff" or "approved". More are added later,
+  // so show unknown types too instead of failing.
+  string type = 2;
+  // Who did it. Not set for something the system did by itself.
+  Person actor = 3;
+  // Details that depend on the type:
+  //   state_changed, priority_changed, type_changed, approved: from, to
+  //   edited: fields
+  //   handoff: note
+  map<string, string> data = 4;
+  // For a handoff: who had the task before (if anyone), and who has it now.
+  Person from_person = 5;
+  Person to_person = 6;
+  optional string link_url = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
