@@ -1,0 +1,11 @@
+# Generates TypeScript types from the shared contracts:  npm run generate
+version: v2
+clean: true
+plugins:
+  - local: [node, node_modules/@bufbuild/protoc-gen-es/bin/protoc-gen-es]
+    out: gen
+    opt:
+      - target=js+dts
+      - import_extension=js
+inputs:
+  - directory: ../contracts/proto

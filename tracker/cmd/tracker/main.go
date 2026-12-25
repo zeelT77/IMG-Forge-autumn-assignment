@@ -16,6 +16,7 @@ import (
 	identityv1 "forge/tracker/gen/forge/identity/v1"
 	trackerv1 "forge/tracker/gen/forge/tracker/v1"
 	"forge/tracker/internal/auth"
+	"forge/tracker/internal/logging"
 	"forge/tracker/internal/service"
 	"forge/tracker/internal/store"
 )
@@ -45,20 +46,23 @@ func run() error {
 
 	// 2. Prepare to call Identity. It connects when it is first needed.
 	identityAddr := cmp.Or(os.Getenv("IDENTITY_TARGET"), "127.0.0.1:50051")
-	conn, err := grpc.NewClient(identityAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(identityAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(logging.Forward))
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 	identity := identityv1.NewIdentityServiceClient(conn)
 
-	// 3. Start answering. The interceptor checks the token before every rpc.
+	// 3. Start answering. Before every rpc, the interceptors log it and check the token.
 	addr := cmp.Or(os.Getenv("TRACKER_ADDR"), "127.0.0.1:50052")
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
-	server := grpc.NewServer(grpc.UnaryInterceptor(auth.NewVerifier(identity).Interceptor))
+	server := grpc.NewServer(grpc.ChainUnaryInterceptor(
+		logging.Interceptor, auth.NewVerifier(identity).Interceptor))
 	trackerv1.RegisterTrackerServiceServer(server, service.New(db, identity))
 
 	go func() {

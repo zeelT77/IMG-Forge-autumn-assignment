@@ -24,6 +24,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!("identity listening on {addr}");
     Server::builder()
+        // One log line for every rpc. The correlation ID is the same in every
+        // service, so one click can be followed through all of them.
+        .trace_fn(|request| {
+            let correlation_id = request
+                .headers()
+                .get("x-correlation-id")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("");
+            tracing::info!(correlation_id, "{}", request.uri().path());
+            tracing::Span::none()
+        })
         .add_service(IdentityServiceServer::new(Identity::new(pool, tokens)))
         .serve_with_shutdown(addr, async {
             let _ = tokio::signal::ctrl_c().await;

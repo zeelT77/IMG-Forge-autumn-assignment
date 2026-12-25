@@ -1,0 +1,32 @@
+{
+  "name": "gateway",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "generate": "buf generate",
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "demo": "node examples/demo.ts",
+    "check": "tsc",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@connectrpc/connect": "^2.4.2",
+    "@connectrpc/connect-node": "^2.4.2",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/type-provider-typebox": "^6.3.1",
+    "fastify": "^5.12.10",
+    "jose": "^6.3.1",
+    "typebox": "^1.4.12"
+  },
+  "devDependencies": {
+    "@bufbuild/protoc-gen-es": "^2.17.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

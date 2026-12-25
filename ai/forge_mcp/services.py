@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 import time
+import uuid
 from functools import cache
 from typing import Any
 
@@ -76,7 +77,9 @@ async def ask_tracker(method: str, request: Any) -> Any:
     access = get_access_token()
     if access is None:
         raise ToolError("Not logged in to Forge.")
-    metadata = (("authorization", f"Bearer {access.token}"),)
+    correlation_id = str(uuid.uuid4())  # finds this call in the logs of the other services
+    logger.info("%s correlation_id=%s", method, correlation_id)
+    metadata = (("authorization", f"Bearer {access.token}"), ("x-correlation-id", correlation_id))
     try:
         return await getattr(tracker(), method)(request, metadata=metadata, timeout=TIMEOUT_SECONDS)
     except grpc.aio.AioRpcError as error:
