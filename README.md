@@ -14,6 +14,7 @@ See `docs/` for the Phase 1 architecture plan.
 | `tracker/`   | Tracker                 | Go         | Projects, memberships, tasks, handoffs, timeline      |
 | `gateway/`   | API gateway / BFF       | TypeScript | Public REST door, OAuth, response composition         |
 | `ai/`        | AI, MCP & Agents        | Python     | Mentor MCP server, Claude agents (no domain database) |
+| `frontend/`  | Website                 | TypeScript | What people see and click; talks only to the gateway  |
 | `chat/`      | Chat (28 Dec)           | TypeScript | Channels, messages, presence                          |
 | `deploy/`    | Docker Compose, seed    | -          | One `docker compose up` for everything                |
 
@@ -36,5 +37,5 @@ docker compose up --build
 |---|---|---|
 | 15 Nov | Proposal, contracts, ER diagrams, wireframes | Done (`docs/`) |
 | 8 Dec  | Identity, Tracker, gateway, MCP over gRPC + events | In progress |
-| 28 Dec | Chat, GitHub review pipeline, frontend | Not started |
+| 28 Dec | Chat, GitHub review pipeline, frontend | In progress (frontend done) |
 | 5 Jan  | Final demo | Not started |
