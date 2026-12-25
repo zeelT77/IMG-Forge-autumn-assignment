@@ -10,12 +10,15 @@ dotenvy = "0.15"
 ed25519-dalek = { version = "3", features = ["pem"] }
 getrandom = "0.4"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+# Without the default features there is no TLS, which RabbitMQ next door does not
+# need, and nobody has to install a C compiler or CMake.
+lapin = { version = "4", default-features = false, features = ["tokio"] }
 prost = "0.14"
 prost-types = "0.14"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11.3"
 sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
 tonic = "0.14"
 tonic-prost = "0.14"
 tracing = "0.1"

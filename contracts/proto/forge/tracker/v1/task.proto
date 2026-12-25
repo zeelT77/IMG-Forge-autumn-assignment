@@ -51,4 +51,23 @@ message Task {
   uint32 version = 11;
   google.protobuf.Timestamp created_at = 12;
   google.protobuf.Timestamp updated_at = 13;
+  // The mentor who should review it. If not set, any mentor of the project can.
+  Person reviewer = 14;
+  // YYYY-MM-DD, or empty.
+  string due_date = 15;
+  // How big the task is: 1, 2, 3, 5 or 8. 0 if nobody has said yet.
+  uint32 estimate = 16;
+  repeated Label labels = 17;
+  // Only milestone_id, name and due_date are set here.
+  Milestone milestone = 18;
+  uint32 checklist_done = 19;
+  uint32 checklist_total = 20;
+  // How many unfinished tasks this one is waiting for.
+  uint32 open_blockers = 21;
+}
+
+message ChecklistItem {
+  string item_id = 1;
+  string text = 2;
+  bool done = 3;
 }

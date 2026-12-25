@@ -20,6 +20,11 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrKeyTaken means that another project already uses the key.
 	ErrKeyTaken = errors.New("project key is taken")
+	// ErrNameTaken means that the project already has a label or milestone with
+	// this name.
+	ErrNameTaken = errors.New("name is taken")
+	// ErrCycle means that two tasks would wait for each other.
+	ErrCycle = errors.New("the tasks would wait for each other")
 )
 
 // Member is the small copy of an Identity member that Tracker keeps.
@@ -37,6 +42,8 @@ type Person struct {
 	ID        uuid.UUID
 	Name      string
 	AvatarURL *string
+	// HasLeft means that they are not active, or not in the project any more.
+	HasLeft bool
 }
 
 // Project is one row of projects, with its lead.
@@ -177,8 +184,7 @@ func (s *Store) CreateProject(ctx context.Context, p Project) (Project, error) {
 			VALUES ($1, $2, 'mentor')`, p.ID, p.Lead.ID)
 		return err
 	})
-	const uniqueViolation = "23505"
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == uniqueViolation {
+	if isTaken(err) {
 		return Project{}, ErrKeyTaken
 	}
 	if err != nil {
@@ -208,6 +214,28 @@ func (s *Store) ProjectsOf(ctx context.Context, memberID uuid.UUID) ([]Project, 
 	return pgx.CollectRows(rows, scanProject)
 }
 
+// UpdateProject saves a project's details. Its lead becomes a mentor.
+func (s *Store) UpdateProject(ctx context.Context, p Project) (Project, error) {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE projects
+			SET name = $2, description = $3, github_repo = $4, lead_id = $5, status = $6, updated_at = now()
+			WHERE id = $1`, p.ID, p.Name, p.Description, p.GithubRepo, p.Lead.ID, p.Status)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO project_memberships (project_id, member_id, role_code)
+			VALUES ($1, $2, 'mentor')
+			ON CONFLICT DO NOTHING`, p.ID, p.Lead.ID)
+		return err
+	})
+	if err != nil {
+		return Project{}, err
+	}
+	return s.Project(ctx, p.Key)
+}
+
 // AddProjectMember gives a member a role. Doing it twice changes nothing.
 func (s *Store) AddProjectMember(ctx context.Context, projectID, memberID uuid.UUID, role string) error {
 	_, err := s.pool.Exec(ctx, `
@@ -217,21 +245,52 @@ func (s *Store) AddProjectMember(ctx context.Context, projectID, memberID uuid.U
 	return err
 }
 
+// RemoveProjectMember takes a role away from a member.
+func (s *Store) RemoveProjectMember(ctx context.Context, projectID, memberID uuid.UUID, role string) error {
+	removed, err := s.pool.Exec(ctx, `
+		DELETE FROM project_memberships
+		WHERE project_id = $1 AND member_id = $2 AND role_code = $3`, projectID, memberID, role)
+	return oneRow(removed, err)
+}
+
 // ProjectMembers lists everyone in a project.
 func (s *Store) ProjectMembers(ctx context.Context, projectID uuid.UUID) ([]ProjectMember, error) {
 	rows, _ := s.pool.Query(ctx, `
-		SELECT pm.member_id, COALESCE(m.name, ''), m.avatar_url,
+		SELECT pm.member_id, COALESCE(m.name, ''), m.avatar_url, COALESCE(m.status <> 'active', false),
 		       array_agg(pm.role_code::text ORDER BY pm.role_code)
 		FROM project_memberships pm
 		LEFT JOIN member_cache m ON m.member_id = pm.member_id
 		WHERE pm.project_id = $1
-		GROUP BY pm.member_id, m.name, m.avatar_url
+		GROUP BY pm.member_id, m.name, m.avatar_url, m.status
 		ORDER BY m.name, pm.member_id`, projectID)
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ProjectMember, error) {
 		var m ProjectMember
-		err := row.Scan(&m.ID, &m.Name, &m.AvatarURL, &m.Roles)
+		err := row.Scan(&m.ID, &m.Name, &m.AvatarURL, &m.HasLeft, &m.Roles)
 		return m, err
 	})
+}
+
+// PersonProject is a project that someone is in, with their roles there.
+type PersonProject struct {
+	Key   string
+	Name  string
+	Roles []string
+}
+
+// SharedProjects lists the active projects of one member that another member
+// may see: the ones that both are in.
+func (s *Store) SharedProjects(
+	ctx context.Context, memberID, viewerID uuid.UUID, seesEverything bool,
+) ([]PersonProject, error) {
+	rows, _ := s.pool.Query(ctx, `
+		SELECT p.key, p.name, array_agg(pm.role_code::text ORDER BY pm.role_code)
+		FROM project_memberships pm
+		JOIN projects p ON p.id = pm.project_id
+		WHERE pm.member_id = $1 AND p.status = 'active'
+		  AND ($3 OR p.id IN (SELECT project_id FROM project_memberships WHERE member_id = $2))
+		GROUP BY p.id
+		ORDER BY p.key`, memberID, viewerID, seesEverything)
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[PersonProject])
 }
 
 // Roles returns the roles that a member has in a project. None means no access.
@@ -242,6 +301,21 @@ func (s *Store) Roles(ctx context.Context, projectKey string, memberID uuid.UUID
 		JOIN projects p ON p.id = pm.project_id
 		WHERE p.key = $1 AND pm.member_id = $2`, projectKey, memberID)
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// isTaken recognizes the error for a value that must be unique but is not.
+func isTaken(err error) bool {
+	const uniqueViolation = "23505"
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.Code == uniqueViolation
+}
+
+// oneRow turns "nothing matched" into ErrNotFound.
+func oneRow(result pgconn.CommandTag, err error) error {
+	if err == nil && result.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 func notFound(err error) error {

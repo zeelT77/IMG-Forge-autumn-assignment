@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+	_ "time/tzdata" // Windows has no list of time zones
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -16,6 +18,7 @@ import (
 	identityv1 "forge/tracker/gen/forge/identity/v1"
 	trackerv1 "forge/tracker/gen/forge/tracker/v1"
 	"forge/tracker/internal/auth"
+	"forge/tracker/internal/events"
 	"forge/tracker/internal/logging"
 	"forge/tracker/internal/service"
 	"forge/tracker/internal/store"
@@ -31,6 +34,12 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Days and weeks start at midnight in this time zone.
+	zone, err := time.LoadLocation(cmp.Or(os.Getenv("FORGE_TIME_ZONE"), "Asia/Kolkata"))
+	if err != nil {
+		return err
+	}
 
 	// 1. Connect to our own database.
 	config, err := store.Config()
@@ -63,7 +72,15 @@ func run() error {
 	}
 	server := grpc.NewServer(grpc.ChainUnaryInterceptor(
 		logging.Interceptor, auth.NewVerifier(identity).Interceptor))
-	trackerv1.RegisterTrackerServiceServer(server, service.New(db, identity))
+	tracker := service.New(db, identity, zone)
+	trackerv1.RegisterTrackerServiceServer(server, tracker)
+
+	// 4. Next to that, listen for members who changed their name or left.
+	rabbitmq, err := events.Address()
+	if err != nil {
+		return err
+	}
+	go events.Listen(ctx, rabbitmq, tracker.SaveMember)
 
 	go func() {
 		<-ctx.Done()

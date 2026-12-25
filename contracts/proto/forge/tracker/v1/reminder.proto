@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package forge.tracker.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// A note that a member wrote for themselves. Nobody else can see it, admins
+// included.
+message Reminder {
+  string reminder_id = 1;
+  string text = 2;
+  google.protobuf.Timestamp remind_at = 3;
+}

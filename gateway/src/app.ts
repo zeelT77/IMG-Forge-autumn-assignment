@@ -8,6 +8,8 @@ import Fastify, { type FastifyServerOptions, LogController } from "fastify";
 
 import { requireLogin, TokenChecker } from "./auth.ts";
 import { errorHandler, HttpError } from "./errors.ts";
+import { progressRoutes } from "./routes/progress.ts";
+import { reminderRoutes } from "./routes/reminders.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { publicRoutes, sessionRoutes } from "./routes/session.ts";
 import { taskRoutes } from "./routes/tasks.ts";
@@ -46,6 +48,8 @@ export async function buildApp(services: Services, logger: FastifyServerOptions[
       await api.register(sessionRoutes(services));
       await api.register(projectRoutes(services));
       await api.register(taskRoutes(services));
+      await api.register(progressRoutes(services));
+      await api.register(reminderRoutes(services));
     },
     { prefix: "/api" },
   );

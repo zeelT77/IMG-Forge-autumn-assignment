@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package forge.tracker.v1;
+
+import "forge/tracker/v1/project.proto";
+import "google/protobuf/timestamp.proto";
+
+// Something that a member should know about.
+message Notification {
+  string notification_id = 1;
+  // "handoff", "mention", "comment", "review_requested", "changes_requested",
+  // "approved" or "unblocked".
+  string type = 2;
+  // Not set for something the system did by itself.
+  Person actor = 3;
+  string task_key = 4;
+  string task_title = 5;
+  // The first words of the note or comment, if there is one.
+  string text = 6;
+  // How many points an approval earned.
+  uint32 points = 7;
+  bool read = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+// How a member is doing. Everything is counted from work that another person
+// approved, so nobody can collect points by clicking.
+message Progress {
+  uint32 points = 1;
+  uint32 level = 2;
+  string level_name = 3;
+  // Points where this level started, and where the next one starts.
+  uint32 level_from = 4;
+  uint32 level_to = 5;
+  // Weeks in a row with at least one finished task or review. A week that is
+  // still running never breaks it.
+  uint32 streak_weeks = 6;
+  uint32 best_streak_weeks = 7;
+  uint32 tasks_finished = 8;
+  uint32 tasks_reviewed = 9;
+  // The last 12 weeks, oldest first.
+  repeated Week weeks = 10;
+  repeated Badge badges = 11;
+  // The latest finished tasks, newest first.
+  repeated EarnedPoints recent = 12;
+}
+
+message Week {
+  // The Monday, as YYYY-MM-DD.
+  string starts_on = 1;
+  uint32 points = 2;
+  uint32 tasks = 3;
+}
+
+message Badge {
+  string code = 1;
+  string name = 2;
+  // What to do to earn it.
+  string description = 3;
+  uint32 progress = 4;
+  uint32 goal = 5;
+}
+
+message EarnedPoints {
+  string task_key = 1;
+  string task_title = 2;
+  uint32 points = 3;
+  // First try: approved without changes requested.
+  bool first_try = 4;
+  // Handed in on or before the due date.
+  bool on_time = 5;
+  google.protobuf.Timestamp finished_at = 6;
+}

@@ -36,6 +36,7 @@ type Caller struct {
 // rpc that is missing here, so new rpcs are safe by default.
 var methodScopes = map[string]string{
 	trackerv1.TrackerService_ListProjects_FullMethodName:       "tasks:read",
+	trackerv1.TrackerService_GetProject_FullMethodName:         "tasks:read",
 	trackerv1.TrackerService_ListProjectMembers_FullMethodName: "tasks:read",
 	trackerv1.TrackerService_GetTask_FullMethodName:            "tasks:read",
 	trackerv1.TrackerService_ListTasks_FullMethodName:          "tasks:read",

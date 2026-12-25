@@ -12,6 +12,15 @@ import (
 type Change struct {
 	Type string
 	Data map[string]string
+	// Who should get a notification about it.
+	Notify []Notice
+}
+
+// Notice asks for a notification. The person who made the change never gets one.
+type Notice struct {
+	MemberID uuid.UUID
+	Type     string
+	Text     string
 }
 
 // Activity is one saved line of a timeline.
@@ -46,7 +55,10 @@ func addActivity(ctx context.Context, tx pgx.Tx, taskID, actorID uuid.UUID, c Ch
 	_, err := tx.Exec(ctx, `
 		INSERT INTO activity_events (task_id, actor_id, type, data)
 		VALUES ($1, $2, $3, $4)`, taskID, actorID, c.Type, data)
-	return err
+	if err != nil {
+		return err
+	}
+	return notify(ctx, tx, taskID, actorID, c.Notify)
 }
 
 // Timeline lists what happened to a task, oldest first.
@@ -91,15 +103,22 @@ func personOrNil(id *uuid.UUID, p Person) *Person {
 // AddComment saves a comment.
 func (s *Store) AddComment(
 	ctx context.Context, taskID, authorID uuid.UUID, body, visibility string, mentioned []uuid.UUID,
+	notices []Notice,
 ) (Comment, error) {
 	if mentioned == nil {
 		mentioned = []uuid.UUID{}
 	}
 	var id uuid.UUID
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO comments (task_id, author_id, body, visibility, mentioned_ids)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id`, taskID, authorID, body, visibility, mentioned).Scan(&id)
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			INSERT INTO comments (task_id, author_id, body, visibility, mentioned_ids)
+			VALUES ($1, $2, $3, $4, $5)
+			RETURNING id`, taskID, authorID, body, visibility, mentioned).Scan(&id)
+		if err != nil {
+			return err
+		}
+		return notify(ctx, tx, taskID, authorID, notices)
+	})
 	if err != nil {
 		return Comment{}, err
 	}

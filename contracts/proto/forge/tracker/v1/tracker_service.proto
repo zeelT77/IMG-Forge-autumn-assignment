@@ -3,8 +3,11 @@ syntax = "proto3";
 package forge.tracker.v1;
 
 import "forge/tracker/v1/activity.proto";
+import "forge/tracker/v1/progress.proto";
 import "forge/tracker/v1/project.proto";
+import "forge/tracker/v1/reminder.proto";
 import "forge/tracker/v1/task.proto";
+import "google/protobuf/timestamp.proto";
 
 // Every call needs an access token from Identity in the gRPC metadata:
 //   authorization: Bearer <token>
@@ -21,16 +24,34 @@ service TrackerService {
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
   // Admins see every project, others see the projects they belong to.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
+  // One project with its labels and milestones.
+  rpc GetProject(GetProjectRequest) returns (GetProjectResponse);
+  // Admin only.
+  rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
   // Admin only. Asks Identity whether the member exists.
   rpc AddProjectMember(AddProjectMemberRequest) returns (AddProjectMemberResponse);
+  // Admin only. Takes one role away. The lead stays a mentor.
+  rpc RemoveProjectMember(RemoveProjectMemberRequest) returns (RemoveProjectMemberResponse);
   // Everyone in a project and their roles, e.g. to choose an assignee.
   rpc ListProjectMembers(ListProjectMembersRequest) returns (ListProjectMembersResponse);
+  // One person, and their roles in the projects that the caller may see.
+  rpc GetPerson(GetPersonRequest) returns (GetPersonResponse);
+
+  // Mentors of the project and admins, for these five. Deleting a label or a
+  // milestone takes it off its tasks, and the tasks stay.
+  rpc CreateLabel(CreateLabelRequest) returns (CreateLabelResponse);
+  rpc DeleteLabel(DeleteLabelRequest) returns (DeleteLabelResponse);
+  rpc CreateMilestone(CreateMilestoneRequest) returns (CreateMilestoneResponse);
+  rpc UpdateMilestone(UpdateMilestoneRequest) returns (UpdateMilestoneResponse);
+  rpc DeleteMilestone(DeleteMilestoneRequest) returns (DeleteMilestoneResponse);
+
   // Mentors of the project and admins.
   rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse);
   // The task with the comments the caller may see, and its timeline.
   rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
-  // Open tasks assigned to the caller, from every project, most urgent first.
+  // Open tasks assigned to the caller, from every project, most urgent first,
+  // and the tasks that wait for the caller's review.
   rpc ListMyTasks(ListMyTasksRequest) returns (ListMyTasksResponse);
   // Tasks whose key, title or description contains the text, newest change
   // first, from every project the caller may see.
@@ -47,7 +68,33 @@ service TrackerService {
   // A mentor or admin approves a task that is In Review, which moves it to Done.
   // Bots cannot.
   rpc ApproveTask(ApproveTaskRequest) returns (ApproveTaskResponse);
+  // A mentor or admin sends a task that is In Review back to In Progress, and
+  // says what should change. Bots cannot.
+  rpc RequestChanges(RequestChangesRequest) returns (RequestChangesResponse);
   rpc AddComment(AddCommentRequest) returns (AddCommentResponse);
+
+  // The assigned developer, mentors and admins. These do not change the task's
+  // version, so ticking an item never gets in the way of someone's edit.
+  rpc AddChecklistItem(AddChecklistItemRequest) returns (AddChecklistItemResponse);
+  rpc UpdateChecklistItem(UpdateChecklistItemRequest) returns (UpdateChecklistItemResponse);
+  rpc RemoveChecklistItem(RemoveChecklistItemRequest) returns (RemoveChecklistItemResponse);
+  // Mentors and admins. Both tasks must be in the same project, and two tasks
+  // can never wait for each other.
+  rpc AddBlocker(AddBlockerRequest) returns (AddBlockerResponse);
+  rpc RemoveBlocker(RemoveBlockerRequest) returns (RemoveBlockerResponse);
+
+  // The caller's own notifications and progress. Nobody can see another
+  // member's progress.
+  rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
+  rpc MarkNotificationsRead(MarkNotificationsReadRequest) returns (MarkNotificationsReadResponse);
+  rpc GetMyProgress(GetMyProgressRequest) returns (GetMyProgressResponse);
+  // The caller's own reminders. Only the caller can see and change them.
+  rpc ListReminders(ListRemindersRequest) returns (ListRemindersResponse);
+  rpc CreateReminder(CreateReminderRequest) returns (CreateReminderResponse);
+  rpc UpdateReminder(UpdateReminderRequest) returns (UpdateReminderResponse);
+  rpc DeleteReminder(DeleteReminderRequest) returns (DeleteReminderResponse);
+  // What the whole project finished lately, without comparing people.
+  rpc GetTeamProgress(GetTeamProgressRequest) returns (GetTeamProgressResponse);
 }
 
 message CreateProjectRequest {
@@ -68,6 +115,89 @@ message ListProjectsResponse {
   repeated Project projects = 1;
 }
 
+message GetProjectRequest {
+  string project_key = 1;
+}
+
+message GetProjectResponse {
+  Project project = 1;
+  // In alphabetical order.
+  repeated Label labels = 2;
+  // The nearest due date first.
+  repeated Milestone milestones = 3;
+}
+
+// Fields that are not set stay as they are.
+message UpdateProjectRequest {
+  string project_key = 1;
+  optional string name = 2;
+  optional string description = 3;
+  // Empty removes it.
+  optional string github_repo = 4;
+  // The new lead also becomes a mentor.
+  optional string lead_id = 5;
+  optional ProjectStatus status = 6;
+}
+
+message UpdateProjectResponse {
+  Project project = 1;
+}
+
+message RemoveProjectMemberRequest {
+  string project_key = 1;
+  string member_id = 2;
+  ProjectRole role = 3;
+}
+
+message RemoveProjectMemberResponse {}
+
+message CreateLabelRequest {
+  string project_key = 1;
+  string name = 2;
+  string color = 3;
+}
+
+message CreateLabelResponse {
+  Label label = 1;
+}
+
+message DeleteLabelRequest {
+  string project_key = 1;
+  string label_id = 2;
+}
+
+message DeleteLabelResponse {}
+
+message CreateMilestoneRequest {
+  string project_key = 1;
+  string name = 2;
+  // YYYY-MM-DD, or empty.
+  string due_date = 3;
+}
+
+message CreateMilestoneResponse {
+  Milestone milestone = 1;
+}
+
+message UpdateMilestoneRequest {
+  string project_key = 1;
+  string milestone_id = 2;
+  string name = 3;
+  // YYYY-MM-DD, or empty.
+  string due_date = 4;
+}
+
+message UpdateMilestoneResponse {
+  Milestone milestone = 1;
+}
+
+message DeleteMilestoneRequest {
+  string project_key = 1;
+  string milestone_id = 2;
+}
+
+message DeleteMilestoneResponse {}
+
 message AddProjectMemberRequest {
   string project_key = 1;
   string member_id = 2;
@@ -86,6 +216,22 @@ message ListProjectMembersResponse {
   repeated ProjectMember members = 1;
 }
 
+message GetPersonRequest {
+  string member_id = 1;
+}
+
+message GetPersonResponse {
+  Person person = 1;
+  // Active projects only, in order of key.
+  repeated PersonProject projects = 2;
+}
+
+message PersonProject {
+  string project_key = 1;
+  string project_name = 2;
+  repeated ProjectRole roles = 3;
+}
+
 message ProjectMember {
   Person person = 1;
   repeated ProjectRole roles = 2;
@@ -100,6 +246,11 @@ message CreateTaskRequest {
   TaskPriority priority = 5;
   // Defaults to feature.
   TaskType type = 6;
+  // These may all stay empty. See Task for what they mean.
+  string due_date = 7;
+  uint32 estimate = 8;
+  string milestone_id = 9;
+  repeated string label_ids = 10;
 }
 
 message CreateTaskResponse {
@@ -117,6 +268,10 @@ message GetTaskResponse {
   repeated Comment comments = 2;
   // Oldest first.
   repeated Activity timeline = 3;
+  repeated ChecklistItem checklist = 4;
+  // Tasks that must be finished first, and tasks that wait for this one.
+  repeated Task blocked_by = 5;
+  repeated Task blocks = 6;
 }
 
 message ListTasksRequest {
@@ -143,6 +298,9 @@ message ListMyTasksRequest {}
 
 message ListMyTasksResponse {
   repeated Task tasks = 1;
+  // In review, in a project where the caller is a mentor, and either the caller
+  // is the reviewer or there is none. The longest waiting first.
+  repeated Task to_review = 2;
 }
 
 // Fields that are not set stay as they are.
@@ -156,6 +314,18 @@ message UpdateTaskRequest {
   optional TaskState state = 6;
   optional TaskPriority priority = 7;
   optional TaskType type = 8;
+  // Empty, or 0 for the estimate, removes the value.
+  optional string due_date = 9;
+  optional uint32 estimate = 10;
+  optional string milestone_id = 11;
+  // Must be a mentor of the project.
+  optional string reviewer_id = 12;
+  // Replaces all the labels.
+  LabelIds labels = 13;
+}
+
+message LabelIds {
+  repeated string label_ids = 1;
 }
 
 message UpdateTaskResponse {
@@ -196,9 +366,22 @@ message HandoffTaskResponse {
 message ApproveTaskRequest {
   string task = 1;
   optional uint32 expected_version = 2;
+  // A kind word for the developer. May stay empty.
+  string note = 3;
 }
 
 message ApproveTaskResponse {
+  Task task = 1;
+}
+
+message RequestChangesRequest {
+  string task = 1;
+  optional uint32 expected_version = 2;
+  // Required: the developer has to know what to do.
+  string note = 3;
+}
+
+message RequestChangesResponse {
   Task task = 1;
 }
 
@@ -215,3 +398,128 @@ message AddCommentRequest {
 message AddCommentResponse {
   Comment comment = 1;
 }
+
+message AddChecklistItemRequest {
+  string task = 1;
+  string text = 2;
+}
+
+message AddChecklistItemResponse {
+  ChecklistItem item = 1;
+}
+
+// Fields that are not set stay as they are.
+message UpdateChecklistItemRequest {
+  string task = 1;
+  string item_id = 2;
+  optional string text = 3;
+  optional bool done = 4;
+}
+
+message UpdateChecklistItemResponse {
+  ChecklistItem item = 1;
+}
+
+message RemoveChecklistItemRequest {
+  string task = 1;
+  string item_id = 2;
+}
+
+message RemoveChecklistItemResponse {}
+
+message AddBlockerRequest {
+  // The task that has to wait.
+  string task = 1;
+  // The task that must be finished first.
+  string blocked_by = 2;
+}
+
+message AddBlockerResponse {}
+
+message RemoveBlockerRequest {
+  string task = 1;
+  string blocked_by = 2;
+}
+
+message RemoveBlockerResponse {}
+
+message ListNotificationsRequest {}
+
+message ListNotificationsResponse {
+  // Newest first, at most 50.
+  repeated Notification notifications = 1;
+  uint32 unread = 2;
+}
+
+message MarkNotificationsReadRequest {
+  // Leave empty to mark all of them.
+  repeated string notification_ids = 1;
+}
+
+message MarkNotificationsReadResponse {}
+
+message GetMyProgressRequest {}
+
+message GetMyProgressResponse {
+  Progress progress = 1;
+}
+
+message GetTeamProgressRequest {
+  string project_key = 1;
+}
+
+message GetTeamProgressResponse {
+  // The last 8 weeks, oldest first. The last one is this week.
+  repeated Week weeks = 1;
+  // This week's goal: the average of the last four weeks and one more.
+  uint32 goal = 2;
+  // Finished in the last 14 days, newest first, at most 20.
+  repeated Task finished = 3;
+  // Kind words from approvals, newest first, at most 10.
+  repeated Kudos kudos = 4;
+}
+
+message Kudos {
+  Person from = 1;
+  Person to = 2;
+  string task_key = 3;
+  string text = 4;
+}
+
+message ListRemindersRequest {}
+
+message ListRemindersResponse {
+  // Every one that is not done, the earliest first.
+  repeated Reminder reminders = 1;
+}
+
+message CreateReminderRequest {
+  // At most 200 letters.
+  string text = 1;
+  // Must be in the future.
+  google.protobuf.Timestamp remind_at = 2;
+}
+
+message CreateReminderResponse {
+  Reminder reminder = 1;
+}
+
+// Fields that are not set stay as they are.
+message UpdateReminderRequest {
+  string reminder_id = 1;
+  optional string text = 2;
+  // Must be in the future. This is also how to say "remind me later".
+  google.protobuf.Timestamp remind_at = 3;
+  // Done reminders leave the list. False brings one back.
+  optional bool done = 4;
+}
+
+message UpdateReminderResponse {
+  Reminder reminder = 1;
+}
+
+message DeleteReminderRequest {
+  string reminder_id = 1;
+}
+
+message DeleteReminderResponse {}

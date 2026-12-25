@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -95,7 +96,7 @@ func setup(t *testing.T) (*Tracker, *fakeIdentity) {
 		_ = conn.Close(ctx)
 	})
 	identity := &fakeIdentity{}
-	return New(db, identity), identity
+	return New(db, identity, time.UTC), identity
 }
 
 // setupProject also makes project CHK: Ravi is its mentor, Meera a developer.
@@ -326,4 +327,76 @@ func TestOldMemberVersionsAreIgnored(t *testing.T) {
 	if err != nil || member.Name != "Ravi K" || member.Version != 3 {
 		t.Errorf("got %+v, %v", member, err)
 	}
+}
+
+func TestMemberEventsUpdateTheCache(t *testing.T) {
+	tracker, identity := setupProject(t)
+	task := createTask(t, tracker, "Dark mode").GetKey()
+	mustHandoff(t, tracker, task, meera)
+	identity.down = true // the event is enough
+
+	event := func(name string, version uint64, memberStatus identityv1.MemberStatus) {
+		t.Helper()
+		err := tracker.SaveMember(t.Context(), &identityv1.Member{
+			MemberId: meera, DisplayName: name, Version: version, Status: memberStatus,
+			Kind: identityv1.MemberKind_MEMBER_KIND_HUMAN,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	active, graduated := identityv1.MemberStatus_MEMBER_STATUS_ACTIVE, identityv1.MemberStatus_MEMBER_STATUS_GRADUATED
+	assignee := func() *trackerv1.Person { return getTask(t, tracker, ravi, task).GetTask().GetAssignee() }
+
+	event("Meera Kapoor", 3, active)
+	event("Meera", 2, active) // an old event that arrives late
+	event("Someone", 9, 0)    // a status that we do not know
+	if got := assignee(); got.GetName() != "Meera Kapoor" || got.GetHasLeft() {
+		t.Errorf("got %v", got)
+	}
+	event("Meera Kapoor", 4, graduated)
+	if !assignee().GetHasLeft() {
+		t.Error("the task should show that Meera has left")
+	}
+}
+
+func TestGetPersonShowsOnlySharedProjects(t *testing.T) {
+	tracker, identity := setupProject(t)
+	// Ravi leads a second project, and Meera is not in it.
+	if _, err := tracker.CreateProject(as(asha), &trackerv1.CreateProjectRequest{Key: "NB", Name: "Noticeboard", LeadId: ravi}); err != nil {
+		t.Fatal(err)
+	}
+	projects := func(viewer, member string) []string {
+		t.Helper()
+		response, err := tracker.GetPerson(as(viewer), &trackerv1.GetPersonRequest{MemberId: member})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result []string
+		for _, p := range response.GetProjects() {
+			result = append(result, fmt.Sprint(p.GetProjectKey(), p.GetRoles()))
+		}
+		return result
+	}
+	mentor := "[PROJECT_ROLE_MENTOR]"
+	if got := projects(meera, ravi); !slices.Equal(got, []string{"CHK" + mentor}) {
+		t.Errorf("Meera sees %v", got) // NB must stay hidden
+	}
+	if got := projects(asha, ravi); !slices.Equal(got, []string{"CHK" + mentor, "NB" + mentor}) {
+		t.Errorf("Asha sees %v", got)
+	}
+	if got := projects(nobody, ravi); got != nil {
+		t.Errorf("a stranger sees %v", got)
+	}
+
+	identity.down = true // Ravi is in the cache, so this still works
+	response, err := tracker.GetPerson(as(meera), &trackerv1.GetPersonRequest{MemberId: ravi})
+	if err != nil || response.GetPerson().GetName() != "Ravi" {
+		t.Errorf("got %v, %v", response, err)
+	}
+	identity.down = false
+	_, err = tracker.GetPerson(as(meera), &trackerv1.GetPersonRequest{MemberId: nobody})
+	wantCode(t, err, codes.NotFound)
+	_, err = tracker.GetPerson(as(meera), &trackerv1.GetPersonRequest{MemberId: "ravi"})
+	wantCode(t, err, codes.InvalidArgument)
 }

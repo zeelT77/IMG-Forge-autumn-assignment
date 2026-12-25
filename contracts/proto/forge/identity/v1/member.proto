@@ -33,4 +33,9 @@ message Member {
   // Platform-wide role codes, e.g. "admin". Project Mentor/Developer roles
   // live in Tracker memberships, not here.
   repeated string platform_roles = 7;
+  // A few words about themselves. Empty if they wrote nothing.
+  string bio = 8;
+  // Without the @. Empty if they did not say. Nobody has checked that the
+  // account is really theirs, so never use it to decide who may do what.
+  string github_username = 9;
 }

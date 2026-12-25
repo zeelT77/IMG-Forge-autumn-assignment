@@ -46,7 +46,7 @@ beforeEach(async () => {
   keyRequests = 0;
   calls = [];
   const note = (name: string, request: unknown, headers: Headers) => calls.push({ name, request, headers });
-  const member = { memberId: "ravi-id", displayName: "Ravi", platformRoles: ["admin"] };
+  const member = { memberId: "ravi-id", displayName: "Ravi", platformRoles: ["admin"], status: 1, bio: "Likes Rust" };
 
   const identity = createRouterTransport(({ service }) =>
     service(IdentityService, {
@@ -60,6 +60,14 @@ beforeEach(async () => {
         if (password !== "right") throw new ConnectError("wrong email or password", Code.Unauthenticated);
         const seconds = BigInt(Math.floor(Date.now() / 1000) + HOUR);
         return { session: { accessToken: await sign(), accessTokenExpiresAt: { seconds }, member } };
+      },
+      updateProfile(request, { requestHeader }) {
+        note("updateProfile", request, requestHeader);
+        return { member };
+      },
+      changePassword({ currentPassword }) {
+        if (currentPassword !== "right") throw new ConnectError("the current password is wrong", Code.PermissionDenied);
+        return {};
       },
       getMember() {
         if (identityDown) throw new ConnectError("down", Code.Unavailable);
@@ -79,6 +87,8 @@ beforeEach(async () => {
         return {
           task: { ...task, assignee: { memberId: "meera-id", name: "Meera" } },
           comments: [{ body: "Hi", author: { memberId: "ravi-id", name: "Ravi" }, visibility: 2 }],
+          checklist: [{ itemId: "i1", text: "Write a test", done: true }],
+          blockedBy: [{ ...task, key: "CHK-7", dueDate: "2026-12-30", estimate: 5 }],
           timeline: [{ type: "handoff", data: { note: "Go" }, toPerson: { memberId: "meera-id", name: "Meera" } }],
         };
       },
@@ -86,6 +96,27 @@ beforeEach(async () => {
         note("updateTask", request, requestHeader);
         if (request.expectedVersion !== 3) throw new ConnectError("someone changed the task", Code.Aborted);
         return { task: { ...task, version: 4 } };
+      },
+      getPerson({ memberId }) {
+        if (memberId !== "ravi-id") throw new ConnectError("no member", Code.NotFound);
+        const person = { memberId, name: "Ravi" };
+        return { person, projects: [{ projectKey: "CHK", projectName: "Chakra", roles: [ProjectRole.MENTOR] }] };
+      },
+      createTask(request, { requestHeader }) {
+        note("createTask", request, requestHeader);
+        return { task };
+      },
+      createReminder(request, { requestHeader }) {
+        note("createReminder", request, requestHeader);
+        return { reminder: { reminderId: "r1", text: request.text, remindAt: request.remindAt } };
+      },
+      markNotificationsRead(request, { requestHeader }) {
+        note("markNotificationsRead", request, requestHeader);
+        return {};
+      },
+      removeProjectMember(request, { requestHeader }) {
+        note("removeProjectMember", request, requestHeader);
+        return {};
       },
       addProjectMember(request, { requestHeader }) {
         note("addProjectMember", request, requestHeader);
@@ -98,13 +129,15 @@ beforeEach(async () => {
 });
 
 const get = (url: string, headers: Record<string, string> = { cookie }) => app.inject({ url, headers });
-const send = (method: "POST" | "PATCH", url: string, payload: object) =>
+const send = (method: "POST" | "PATCH" | "DELETE", url: string, payload?: object) =>
   app.inject({ method, url, payload, headers: { cookie } });
 
 test("login sets a cookie that scripts and other websites cannot use", async () => {
   const response = await send("POST", "/api/login", { email: "ravi@example.com", password: "right" });
   assert.equal(response.statusCode, 200);
-  assert.deepEqual(response.json(), { member: { id: "ravi-id", name: "Ravi", avatarUrl: null, isAdmin: true } });
+  assert.deepEqual(response.json(), {
+    member: { id: "ravi-id", name: "Ravi", avatarUrl: null, isAdmin: true, status: "active", bio: "Likes Rust", githubUsername: null },
+  });
   const set = response.cookies[0]!;
   assert.equal(set.httpOnly, true);
   assert.equal(set.sameSite, "Strict");
@@ -163,7 +196,10 @@ test("the caller's token and one correlation ID go to the services", async () =>
 });
 
 test("the task page brings everything together", async () => {
-  const { task, comments, timeline } = (await get("/api/tasks/CHK-1")).json();
+  const { task, comments, timeline, checklist, blockedBy, blocks } = (await get("/api/tasks/CHK-1")).json();
+  assert.deepEqual(checklist, [{ id: "i1", text: "Write a test", done: true }]);
+  assert.deepEqual([blockedBy[0].key, blockedBy[0].dueDate, blockedBy[0].estimate], ["CHK-7", "2026-12-30", 5]);
+  assert.deepEqual([blocks, task.dueDate, task.estimate, task.milestone, task.labels], [[], null, null, null, []]);
   assert.equal(task.assignee.name, "Meera");
   assert.equal(comments[0].visibility, "internal");
   assert.deepEqual([timeline[0].type, timeline[0].to.name, timeline[0].data.note], ["handoff", "Meera", "Go"]);
@@ -174,7 +210,7 @@ test("an update sends only what was given, and needs a version", async () => {
   assert.equal(updated.json().task.version, 4);
   const { request } = calls[0]!;
   assert.deepEqual([request.state, request.description], [TaskState.TODO, ""]);
-  assert.deepEqual([request.title, request.priority], [undefined, undefined]);
+  assert.deepEqual([request.title, request.priority, request.labels], [undefined, undefined, undefined]);
 
   const conflict = await send("PATCH", "/api/tasks/CHK-1", { expectedVersion: 2, state: "todo" });
   assert.equal(conflict.statusCode, 409);
@@ -208,4 +244,65 @@ test("people stay logged in while Identity is down", async () => {
   const me = await get("/api/me");
   assert.deepEqual([me.statusCode, me.json().member.id, me.json().member.name], [200, "ravi-id", null]);
   assert.equal(keyRequests, 1, "the public key is remembered");
+});
+
+test("planning fields reach Tracker, also when they are emptied", async () => {
+  await send("PATCH", "/api/tasks/CHK-1", { expectedVersion: 3, dueDate: "", estimate: 0, labelIds: [] });
+  await send("POST", "/api/projects/CHK/tasks", { title: "New", dueDate: "2027-01-05", estimate: 3, labelIds: ["l1"] });
+  const [update, create] = calls.map((c) => c.request);
+  assert.deepEqual([update.dueDate, update.estimate, update.labels.labelIds, update.milestoneId], ["", 0, [], undefined]);
+  assert.deepEqual([create.dueDate, create.estimate, create.labelIds], ["2027-01-05", 3, ["l1"]]);
+});
+
+test("a wrong current password does not log anyone out", async () => {
+  const change = (currentPassword: string) =>
+    send("POST", "/api/me/password", { currentPassword, newPassword: "long enough" });
+  assert.equal((await change("right")).statusCode, 204);
+  assert.equal((await change("wrong")).statusCode, 403); // 401 would send people to the login page
+  for (let i = 0; i < 8; i++) await change("wrong");
+  assert.equal((await change("right")).statusCode, 429);
+});
+
+test("profile changes send only what was given", async () => {
+  assert.equal((await send("PATCH", "/api/me", { avatarUrl: "" })).statusCode, 200);
+  assert.deepEqual([calls[0]!.request.displayName, calls[0]!.request.avatarUrl], [undefined, ""]);
+  await send("PATCH", "/api/me", { bio: "", githubUsername: "ravi-k" });
+  assert.deepEqual([calls[1]!.request.bio, calls[1]!.request.githubUsername], ["", "ravi-k"]);
+});
+
+test("marking everything as read has to be said on purpose", async () => {
+  for (const body of [{}, { ids: [] }, { all: false }]) {
+    assert.equal((await send("POST", "/api/notifications/read", body)).statusCode, 400);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal((await send("POST", "/api/notifications/read", { ids: ["n1"] })).statusCode, 204);
+  assert.equal((await send("POST", "/api/notifications/read", { all: true })).statusCode, 204);
+  assert.deepEqual(calls.map((c) => c.request.notificationIds), [["n1"], []]);
+});
+
+test("removing a member needs a role", async () => {
+  assert.equal((await send("DELETE", "/api/projects/CHK/members/meera-id")).statusCode, 400);
+  assert.equal((await send("DELETE", "/api/projects/CHK/members/meera-id?role=developer")).statusCode, 204);
+  assert.equal(calls[0]!.request.role, ProjectRole.DEVELOPER);
+});
+
+test("a person comes from two services, and from one while Identity is down", async () => {
+  const { person, projects } = (await get("/api/members/ravi-id")).json();
+  assert.deepEqual([person.name, person.bio, person.isAdmin], ["Ravi", "Likes Rust", true]);
+  assert.deepEqual(projects, [{ key: "CHK", name: "Chakra", roles: ["mentor"] }]);
+
+  identityDown = true;
+  const without = await get("/api/members/ravi-id");
+  assert.equal(without.statusCode, 200);
+  assert.deepEqual([without.json().person.name, without.json().person.bio], ["Ravi", ""]);
+  identityDown = false;
+  assert.equal((await get("/api/members/nobody")).statusCode, 404);
+});
+
+test("a reminder keeps its exact moment, whatever the time zone", async () => {
+  const add = (remindAt: string) => send("POST", "/api/reminders", { text: "Call Ravi", remindAt });
+  const added = await add("2026-12-30T10:00:00+05:30");
+  assert.equal(added.statusCode, 201);
+  assert.deepEqual(added.json().reminder, { id: "r1", text: "Call Ravi", remindAt: "2026-12-30T04:30:00.000Z" });
+  for (const bad of ["2026-12-30T10:00:00", "tomorrow", ""]) assert.equal((await add(bad)).statusCode, 400);
 });

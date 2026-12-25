@@ -1,22 +1,12 @@
-// Logging in and out, and personal access tokens.
+// Logging in and out, your own profile, and personal access tokens.
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import Type from "typebox";
 
-import type { Member } from "../../gen/forge/identity/v1/member_pb.js";
 import { asCaller, callerOf, clearSessionCookie, setSessionCookie } from "../auth.ts";
 import * as convert from "../convert.ts";
 import type { Services } from "../services.ts";
-
-function me(member: Member) {
-  return {
-    id: member.memberId,
-    name: member.displayName,
-    avatarUrl: member.avatarUrl ?? null,
-    isAdmin: member.platformRoles.includes("admin"),
-  };
-}
 
 /** Routes that work without being logged in. */
 export const publicRoutes =
@@ -34,7 +24,7 @@ export const publicRoutes =
         const { session } = await identity.loginEmail(request.body, { headers });
         if (!session?.member) throw new Error("Identity sent no session");
         setSessionCookie(reply, session);
-        return { member: me(session.member) };
+        return { member: convert.member(session.member) };
       },
     );
 
@@ -51,18 +41,49 @@ export const sessionRoutes =
       const caller = callerOf(request);
       try {
         const { member } = await identity.getMember({ memberId: caller.memberId }, asCaller(request));
-        if (!member) throw new Error("Identity sent no member");
-        return { member: me(member) };
+        return { member: convert.member(member) };
       } catch (error) {
         // While Identity is down people stay logged in. We know who they are
         // from their token, only their name is missing.
         if (error instanceof ConnectError && error.code === Code.Unavailable) {
           const isAdmin = caller.roles.includes("admin");
-          return { member: { id: caller.memberId, name: null, avatarUrl: null, isAdmin } };
+          return { member: { id: caller.memberId, name: null, avatarUrl: null, isAdmin, status: "active", bio: "", githubUsername: null } };
         }
         throw error;
       }
     });
+
+    app.patch(
+      "/me",
+      {
+        schema: {
+          body: Type.Object({
+            name: Type.Optional(Type.String()),
+            avatarUrl: Type.Optional(Type.String()),
+            bio: Type.Optional(Type.String()),
+            githubUsername: Type.Optional(Type.String()),
+          }),
+        },
+      },
+      async (request) => {
+        const { name, ...rest } = request.body;
+        const { member } = await identity.updateProfile({ ...rest, displayName: name }, asCaller(request));
+        return { member: convert.member(member) };
+      },
+    );
+
+    app.post(
+      "/me/password",
+      {
+        // Like the login: nobody should be able to try many passwords.
+        config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+        schema: { body: Type.Object({ currentPassword: Type.String(), newPassword: Type.String() }) },
+      },
+      async (request, reply) => {
+        await identity.changePassword(request.body, asCaller(request));
+        return reply.status(204).send();
+      },
+    );
 
     app.get("/tokens", async (request) => {
       const { tokens } = await identity.listPersonalAccessTokens({}, asCaller(request));

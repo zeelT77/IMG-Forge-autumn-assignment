@@ -69,7 +69,7 @@ func enumOf[E comparable](names map[E]string, word string) E {
 }
 
 func personToProto(p store.Person) *trackerv1.Person {
-	return &trackerv1.Person{MemberId: p.ID.String(), Name: p.Name, AvatarUrl: p.AvatarURL}
+	return &trackerv1.Person{MemberId: p.ID.String(), Name: p.Name, AvatarUrl: p.AvatarURL, HasLeft: p.HasLeft}
 }
 
 func optionalPerson(p *store.Person) *trackerv1.Person {
@@ -91,8 +91,23 @@ func projectToProto(p store.Project) *trackerv1.Project {
 	}
 }
 
+func labelToProto(l store.Label) *trackerv1.Label {
+	return &trackerv1.Label{LabelId: l.ID.String(), Name: l.Name, Color: l.Color}
+}
+
+func milestoneToProto(m store.Milestone) *trackerv1.Milestone {
+	return &trackerv1.Milestone{
+		MilestoneId: m.ID.String(), Name: m.Name, DueDate: m.DueDate,
+		TasksDone: uint32(m.TasksDone), TasksTotal: uint32(m.TasksTotal),
+	}
+}
+
+func itemToProto(i store.ChecklistItem) *trackerv1.ChecklistItem {
+	return &trackerv1.ChecklistItem{ItemId: i.ID.String(), Text: i.Text, Done: i.Done}
+}
+
 func taskToProto(t store.Task) *trackerv1.Task {
-	return &trackerv1.Task{
+	task := &trackerv1.Task{
 		TaskId:             t.ID.String(),
 		Key:                fmt.Sprintf("%s-%d", t.ProjectKey, t.Number),
 		Title:              t.Title,
@@ -106,7 +121,20 @@ func taskToProto(t store.Task) *trackerv1.Task {
 		Version:            uint32(t.Version),
 		CreatedAt:          timestamppb.New(t.CreatedAt),
 		UpdatedAt:          timestamppb.New(t.UpdatedAt),
+		Reviewer:           optionalPerson(t.Reviewer),
+		DueDate:            t.DueDate,
+		Estimate:           uint32(t.Estimate),
+		ChecklistDone:      uint32(t.ChecklistDone),
+		ChecklistTotal:     uint32(t.ChecklistTotal),
+		OpenBlockers:       uint32(t.OpenBlockers),
 	}
+	for _, label := range t.Labels {
+		task.Labels = append(task.Labels, labelToProto(label))
+	}
+	if t.Milestone != nil {
+		task.Milestone = milestoneToProto(*t.Milestone)
+	}
+	return task
 }
 
 func tasksToProto(tasks []store.Task) []*trackerv1.Task {

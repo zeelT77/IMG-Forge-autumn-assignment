@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
 use identity::{
-    db, proto::identity_service_server::IdentityServiceServer, service::Identity,
+    db, events, proto::identity_service_server::IdentityServiceServer, service::Identity,
     tokens::TokenSigner,
 };
 use tonic::transport::Server;
@@ -16,6 +16,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let key_file = std::env::var("IDENTITY_SIGNING_KEY_FILE")
         .unwrap_or_else(|_| "signing-key.pem".to_string());
     let tokens = TokenSigner::load_or_create(&key_file)?;
+
+    // Runs next to the server for as long as it lives.
+    tokio::spawn(events::publish_forever(
+        pool.clone(),
+        events::rabbitmq_address()?,
+    ));
 
     // Local default. Docker will set IDENTITY_ADDR=0.0.0.0:50051.
     let addr: SocketAddr = std::env::var("IDENTITY_ADDR")

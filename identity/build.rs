@@ -9,5 +9,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let files = protox::compile(["forge/identity/v1/identity_service.proto"], [proto_root])?;
     tonic_prost_build::configure().compile_fds(files)?;
+
+    // The events use Member too. extern_path says: we already have it.
+    let events = [
+        "forge/events/v1/envelope.proto",
+        "forge/events/v1/member_events.proto",
+    ];
+    let files = protox::compile(events, [proto_root])?;
+    tonic_prost_build::configure()
+        .extern_path(".forge.identity.v1", "crate::proto")
+        .compile_fds(files)?;
     Ok(())
 }

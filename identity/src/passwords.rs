@@ -54,8 +54,30 @@ pub async fn check(
         Some((id, hash)) => (Some(id), hash),
         None => (None, UNUSED_HASH.to_string()),
     };
+    let matches = matches(password, hash).await;
+    Ok(member_id.filter(|_| matches))
+}
+
+/// Is this the member's current password?
+pub async fn is_current(
+    pool: &PgPool,
+    member_id: Uuid,
+    password: &str,
+) -> Result<bool, sqlx::Error> {
+    let hash: Option<String> =
+        sqlx::query_scalar("SELECT password_hash FROM password_credentials WHERE member_id = $1")
+            .bind(member_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(match hash {
+        Some(hash) => matches(password, hash).await,
+        None => false,
+    })
+}
+
+async fn matches(password: &str, hash: String) -> bool {
     let password = password.to_string();
-    let matches = spawn_blocking(move || {
+    spawn_blocking(move || {
         PasswordHash::new(&hash).is_ok_and(|hash| {
             Argon2::default()
                 .verify_password(password.as_bytes(), &hash)
@@ -63,7 +85,5 @@ pub async fn check(
         })
     })
     .await
-    .unwrap_or(false);
-
-    Ok(member_id.filter(|_| matches))
+    .unwrap_or(false)
 }

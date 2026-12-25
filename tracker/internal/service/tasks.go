@@ -64,6 +64,14 @@ func (t *Tracker) CreateTask(
 		return nil, status.Error(codes.InvalidArgument, "unknown type")
 	}
 
+	plan, err := t.checkPlan(ctx, project, planRequest{
+		dueDate: &request.DueDate, estimate: &request.Estimate, milestoneID: &request.MilestoneId,
+		labels: &trackerv1.LabelIds{LabelIds: request.GetLabelIds()},
+	})
+	if err != nil {
+		return nil, err
+	}
+
 	t.rememberCaller(ctx, callerID)
 	task, err := t.store.CreateTask(ctx, project.ID, store.Task{
 		Title:              title,
@@ -72,6 +80,10 @@ func (t *Tracker) CreateTask(
 		Priority:           priorityName,
 		Type:               typeName,
 		CreatedBy:          store.Person{ID: callerID},
+		DueDate:            *plan.dueDate,
+		Estimate:           *plan.estimate,
+		Milestone:          plan.milestone,
+		Labels:             plan.labels,
 	})
 	if err != nil {
 		return nil, databaseError(err)
@@ -94,8 +106,25 @@ func (t *Tracker) GetTask(
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	checklist, err := t.store.Checklist(ctx, task.ID)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	blockers, err := t.store.Blockers(ctx, task.ID)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	blocks, err := t.store.Blocks(ctx, task.ID)
+	if err != nil {
+		return nil, databaseError(err)
+	}
 
-	response := &trackerv1.GetTaskResponse{Task: taskToProto(task)}
+	response := &trackerv1.GetTaskResponse{
+		Task: taskToProto(task), BlockedBy: tasksToProto(blockers), Blocks: tasksToProto(blocks),
+	}
+	for _, item := range checklist {
+		response.Checklist = append(response.Checklist, itemToProto(item))
+	}
 	for _, comment := range comments {
 		response.Comments = append(response.Comments, commentToProto(comment))
 	}
@@ -171,7 +200,11 @@ func (t *Tracker) ListMyTasks(
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return &trackerv1.ListMyTasksResponse{Tasks: tasksToProto(tasks)}, nil
+	toReview, err := t.store.TasksToReview(ctx, callerID)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return &trackerv1.ListMyTasksResponse{Tasks: tasksToProto(tasks), ToReview: tasksToProto(toReview)}, nil
 }
 
 func (t *Tracker) SearchTasks(
@@ -226,9 +259,28 @@ func (t *Tracker) UpdateTask(
 		return nil, status.Error(codes.InvalidArgument, "title cannot be empty")
 	}
 	onlyState := request.Title == nil && request.Description == nil &&
-		request.AcceptanceCriteria == nil && request.Priority == nil && request.Type == nil
+		request.AcceptanceCriteria == nil && request.Priority == nil && request.Type == nil &&
+		request.DueDate == nil && request.Estimate == nil && request.MilestoneId == nil &&
+		request.ReviewerId == nil && request.Labels == nil
 
-	// 2. Change the task while it is locked.
+	// 2. Find the project, to check the parts that belong to it.
+	_, project, _, err := t.findTask(ctx, request.GetTask())
+	if err != nil {
+		return nil, err
+	}
+	plan, err := t.checkPlan(ctx, project, planRequest{
+		dueDate: request.DueDate, estimate: request.Estimate, milestoneID: request.MilestoneId,
+		reviewerID: request.ReviewerId, labels: request.Labels,
+	})
+	if err != nil {
+		return nil, err
+	}
+	reviewers, err := t.mentorIDs(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+
+	// 3. Change the task while it is locked.
 	task, err := t.changeTask(ctx, request.GetTask(), request.ExpectedVersion,
 		func(task *store.Task, can access, callerID uuid.UUID) ([]store.Change, error) {
 			if !can.manage {
@@ -244,8 +296,12 @@ func (t *Tracker) UpdateTask(
 				if err := checkMove(task, newState, can); err != nil {
 					return nil, err
 				}
-				changes = append(changes, fromTo("state_changed", task.State, newState))
+				change := fromTo("state_changed", task.State, newState)
 				task.State = newState
+				if newState == "in_review" {
+					change.Notify = askForReview(task, reviewers)
+				}
+				changes = append(changes, change)
 			}
 			if request.Priority != nil && newPriority != task.Priority {
 				changes = append(changes, fromTo("priority_changed", task.Priority, newPriority))
@@ -255,6 +311,7 @@ func (t *Tracker) UpdateTask(
 				changes = append(changes, fromTo("type_changed", task.Type, newType))
 				task.Type = newType
 			}
+			changes = append(changes, plan.apply(task)...)
 
 			var edited []string
 			edit := func(name string, isSet bool, field *string, value string) {
@@ -303,6 +360,14 @@ func checkMove(task *store.Task, newState string, can access) error {
 func (t *Tracker) SubmitForReview(
 	ctx context.Context, request *trackerv1.SubmitForReviewRequest,
 ) (*trackerv1.SubmitForReviewResponse, error) {
+	_, project, _, err := t.findTask(ctx, request.GetTask())
+	if err != nil {
+		return nil, err
+	}
+	reviewers, err := t.mentorIDs(ctx, project)
+	if err != nil {
+		return nil, err
+	}
 	task, err := t.changeTask(ctx, request.GetTask(), request.ExpectedVersion,
 		func(task *store.Task, can access, callerID uuid.UUID) ([]store.Change, error) {
 			isAssignee := task.Assignee != nil && task.Assignee.ID == callerID
@@ -322,6 +387,7 @@ func (t *Tracker) SubmitForReview(
 			}
 			change := fromTo("state_changed", task.State, "in_review")
 			task.State = "in_review"
+			change.Notify = askForReview(task, reviewers)
 			return []store.Change{change}, nil
 		})
 	if err != nil {
@@ -363,7 +429,8 @@ func (t *Tracker) HandoffTask(
 				return nil, status.Errorf(codes.FailedPrecondition, "the task is already %s", task.State)
 			}
 			data := map[string]string{"to_id": developer.ID.String()}
-			if note := strings.TrimSpace(request.GetNote()); note != "" {
+			note := strings.TrimSpace(request.GetNote())
+			if note != "" {
 				data["note"] = note
 			}
 			if task.Assignee != nil {
@@ -374,7 +441,9 @@ func (t *Tracker) HandoffTask(
 				data["from_id"] = task.Assignee.ID.String()
 			}
 			task.Assignee = &store.Person{ID: developer.ID}
-			return []store.Change{{Type: "handoff", Data: data}}, nil
+			return []store.Change{{Type: "handoff", Data: data, Notify: []store.Notice{
+				{MemberID: developer.ID, Type: "handoff", Text: note},
+			}}}, nil
 		})
 	if err != nil {
 		return nil, err
@@ -397,14 +466,53 @@ func (t *Tracker) ApproveTask(
 			if task.State != "in_review" {
 				return nil, status.Error(codes.FailedPrecondition, "only a task in review can be approved")
 			}
-			change := fromTo("approved", task.State, "done")
 			task.State = "done"
-			return []store.Change{change}, nil
+			return []store.Change{decision("approved", "done", request.GetNote(), task)}, nil
 		})
 	if err != nil {
 		return nil, err
 	}
 	return &trackerv1.ApproveTaskResponse{Task: taskToProto(task)}, nil
+}
+
+func (t *Tracker) RequestChanges(
+	ctx context.Context, request *trackerv1.RequestChangesRequest,
+) (*trackerv1.RequestChangesResponse, error) {
+	if err := person(ctx, "decide about tasks"); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(request.GetNote()) == "" {
+		return nil, status.Error(codes.InvalidArgument, "say what should change")
+	}
+	task, err := t.changeTask(ctx, request.GetTask(), request.ExpectedVersion,
+		func(task *store.Task, can access, _ uuid.UUID) ([]store.Change, error) {
+			if !can.manage {
+				return nil, status.Error(codes.PermissionDenied,
+					"only mentors of this project can request changes")
+			}
+			if task.State != "in_review" {
+				return nil, status.Error(codes.FailedPrecondition, "the task is not in review")
+			}
+			task.State = "in_progress"
+			return []store.Change{decision("changes_requested", "in_progress", request.GetNote(), task)}, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return &trackerv1.RequestChangesResponse{Task: taskToProto(task)}, nil
+}
+
+// decision describes what a mentor decided about a review, and tells the developer.
+func decision(kind, newState, note string, task *store.Task) store.Change {
+	change := fromTo(kind, "in_review", newState)
+	note = strings.TrimSpace(note)
+	if note != "" {
+		change.Data["note"] = note
+	}
+	if task.Assignee != nil {
+		change.Notify = []store.Notice{{MemberID: task.Assignee.ID, Type: kind, Text: note}}
+	}
+	return change
 }
 
 func (t *Tracker) AddComment(
@@ -458,8 +566,26 @@ func (t *Tracker) AddComment(
 		mentioned = append(mentioned, id)
 	}
 
+	// Mentioned people should know, and so should the people who work on the
+	// task. Internal comments are only for mentors.
+	var notices []store.Notice
+	for _, id := range mentioned {
+		notices = append(notices, store.Notice{MemberID: id, Type: "mention", Text: body})
+	}
+	if visibility == "public" {
+		for _, person := range []*store.Person{task.Assignee, task.Reviewer} {
+			if person == nil || slices.Contains(mentioned, person.ID) {
+				continue
+			}
+			notice := store.Notice{MemberID: person.ID, Type: "comment", Text: body}
+			if !slices.Contains(notices, notice) {
+				notices = append(notices, notice)
+			}
+		}
+	}
+
 	t.rememberCaller(ctx, callerID)
-	comment, err := t.store.AddComment(ctx, task.ID, callerID, body, visibility, mentioned)
+	comment, err := t.store.AddComment(ctx, task.ID, callerID, body, visibility, mentioned, notices)
 	if err != nil {
 		return nil, databaseError(err)
 	}

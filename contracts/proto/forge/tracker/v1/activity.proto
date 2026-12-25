@@ -27,17 +27,21 @@ message Comment {
 message Activity {
   string activity_id = 1;
   // What happened: "created", "state_changed", "priority_changed",
-  // "type_changed", "edited", "handoff" or "approved". More are added later,
-  // so show unknown types too instead of failing.
+  // "type_changed", "due_date_changed", "estimate_changed",
+  // "milestone_changed", "reviewer_changed", "labels_changed",
+  // "blocker_added", "blocker_removed", "edited", "handoff",
+  // "changes_requested" or "approved". More are added later, so show unknown
+  // types too instead of failing.
   string type = 2;
   // Who did it. Not set for something the system did by itself.
   Person actor = 3;
   // Details that depend on the type:
-  //   state_changed, priority_changed, type_changed, approved: from, to
+  //   state_changed, approved, changes_requested and most *_changed: from, to
   //   edited: fields
-  //   handoff: note
+  //   blocker_added, blocker_removed: task
+  //   handoff, changes_requested, approved: note
   map<string, string> data = 4;
-  // For a handoff: who had the task before (if anyone), and who has it now.
+  // For a handoff or a new reviewer: who it was before, and who it is now.
   Person from_person = 5;
   Person to_person = 6;
   optional string link_url = 7;

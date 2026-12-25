@@ -21,6 +21,9 @@ message Person {
   string member_id = 1;
   string name = 2;
   optional string avatar_url = 3;
+  // They graduated, were deactivated, or are not in the project any more. Their
+  // open tasks need someone new.
+  bool has_left = 4;
 }
 
 message Project {
@@ -33,4 +36,22 @@ message Project {
   optional string github_repo = 5;
   Person lead = 6;
   ProjectStatus status = 7;
+}
+
+message Label {
+  string label_id = 1;
+  string name = 2;
+  // One of: gray, red, orange, yellow, green, teal, blue, purple.
+  string color = 3;
+}
+
+// A group of tasks to finish by a date.
+message Milestone {
+  string milestone_id = 1;
+  string name = 2;
+  // YYYY-MM-DD, or empty.
+  string due_date = 3;
+  // How far the group is. Cancelled tasks are not counted.
+  uint32 tasks_done = 4;
+  uint32 tasks_total = 5;
 }
