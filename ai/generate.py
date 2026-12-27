@@ -13,7 +13,7 @@ OUT = HERE / "gen"
 
 def main() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
-    OUT.mkdir()
+    OUT.mkdir(exist_ok=True)  # OneDrive sometimes keeps the empty folder
     protos = [path.relative_to(CONTRACTS).as_posix() for path in sorted(CONTRACTS.rglob("*.proto"))]
     failed = protoc.main(
         [
