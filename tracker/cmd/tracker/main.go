@@ -19,6 +19,7 @@ import (
 	trackerv1 "forge/tracker/gen/forge/tracker/v1"
 	"forge/tracker/internal/auth"
 	"forge/tracker/internal/events"
+	"forge/tracker/internal/github"
 	"forge/tracker/internal/logging"
 	"forge/tracker/internal/service"
 	"forge/tracker/internal/store"
@@ -73,6 +74,7 @@ func run() error {
 	server := grpc.NewServer(grpc.ChainUnaryInterceptor(
 		logging.Interceptor, auth.NewVerifier(identity).Interceptor))
 	tracker := service.New(db, identity, zone)
+	tracker.GithubSecret = os.Getenv("GITHUB_WEBHOOK_SECRET")
 	trackerv1.RegisterTrackerServiceServer(server, tracker)
 
 	// 4. Next to that, listen for members who changed their name or left.
@@ -81,6 +83,17 @@ func run() error {
 		return err
 	}
 	go events.Listen(ctx, rabbitmq, tracker.SaveMember)
+
+	// 5. And tell GitHub when the work on a pull request is ready for review.
+	app, err := github.NewApp()
+	if err != nil {
+		return err
+	}
+	if app == nil || tracker.GithubSecret == "" {
+		slog.Info("GitHub is not connected, run: go run ./cmd/github-setup")
+	} else {
+		go app.Work(ctx, db)
+	}
 
 	go func() {
 		<-ctx.Done()

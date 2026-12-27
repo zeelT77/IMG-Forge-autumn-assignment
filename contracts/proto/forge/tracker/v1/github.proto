@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package forge.tracker.v1;
+
+enum PullRequestState {
+  PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  // Still being written. GitHub does not ask anybody to review it.
+  PULL_REQUEST_STATE_DRAFT = 1;
+  PULL_REQUEST_STATE_OPEN = 2;
+  PULL_REQUEST_STATE_MERGED = 3;
+  // Closed without being merged.
+  PULL_REQUEST_STATE_CLOSED = 4;
+}
+
+enum CheckState {
+  CHECK_STATE_UNSPECIFIED = 0;
+  CHECK_STATE_RUNNING = 1;
+  CHECK_STATE_PASSED = 2;
+  CHECK_STATE_FAILED = 3;
+  // Stopped before it had a result, e.g. because of a newer push.
+  CHECK_STATE_CANCELLED = 4;
+}
+
+// A pull request on GitHub. It belongs to the task whose key is in its branch
+// or title, e.g. "chk-142-dark-mode".
+message PullRequest {
+  uint32 number = 1;
+  string title = 2;
+  string url = 3;
+  string branch = 4;
+  // GitHub name of the person who opened it.
+  string author = 5;
+  PullRequestState state = 6;
+  // The results for its newest commit.
+  repeated Check checks = 7;
+}
+
+// One GitHub Actions workflow, e.g. "CI".
+message Check {
+  string name = 1;
+  CheckState state = 2;
+  string url = 3;
+}

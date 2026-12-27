@@ -3,7 +3,7 @@
 //
 // This file has projects, members and permissions. tasks.go has everything
 // about tasks, planning.go has labels, milestones, checklists and dependencies,
-// and progress.go has notifications and progress.
+// progress.go has notifications and progress, and github.go listens to GitHub.
 package service
 
 import (
@@ -37,6 +37,9 @@ type Tracker struct {
 	store    *store.Store
 	identity identityv1.IdentityServiceClient
 	zone     *time.Location // decides when a day or a week starts
+
+	// GithubSecret is what GitHub signs its messages with. Empty: not set up yet.
+	GithubSecret string
 }
 
 // New makes a Tracker.

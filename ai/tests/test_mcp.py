@@ -107,5 +107,7 @@ def test_reading_and_errors(forge):
     assert (task["state"], task["priority"], task["assignee"]) == ("in_review", "high", None)
     assert task["timeline"][0]["to"] == "Omar" and task["timeline"][0]["note"] == "Hi"
     assert task["timeline"][1]["type"] == "something_new"  # unknown types still show
+    assert task["pull_requests"][0]["checks"] == {"CI": "failed"}
+    assert "#12 (open): https://github.com/img/chakra/pull/12, checks: CI failed" in prompt
     assert missing.is_error and 'no task "CHK-9"' in text(missing)
     assert "Dark mode" in prompt and "- A switch" in prompt

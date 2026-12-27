@@ -9,6 +9,7 @@
     "generate": "buf generate",
     "start": "node src/main.ts",
     "dev": "node --watch src/main.ts",
+    "github": "node tunnel.ts",
     "demo": "node examples/demo.ts",
     "check": "tsc",
     "test": "node --test \"test/*.test.ts\""
@@ -27,6 +28,7 @@
   "devDependencies": {
     "@bufbuild/protoc-gen-es": "^2.17.0",
     "@types/node": "^26.6.12",
+    "smee-client": "^5.0.0",
     "typescript": "^7.1.2"
   }
 }

@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package forge.tracker.v1;
 
+import "forge/tracker/v1/github.proto";
 import "forge/tracker/v1/project.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -64,6 +65,8 @@ message Task {
   uint32 checklist_total = 20;
   // How many unfinished tasks this one is waiting for.
   uint32 open_blockers = 21;
+  // The newest one first.
+  repeated PullRequest pull_requests = 22;
 }
 
 message ChecklistItem {

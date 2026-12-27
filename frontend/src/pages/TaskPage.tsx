@@ -5,6 +5,7 @@ import { api, type Me, type Priority, type ProjectMember, type State, type Task,
 import { Checklist } from "../components/Checklist.tsx";
 import { Comments } from "../components/Comments.tsx";
 import { Dependencies } from "../components/Dependencies.tsx";
+import { PullRequests } from "../components/PullRequests.tsx";
 import { PersonName } from "../components/PersonCard.tsx";
 import {
   copy,
@@ -32,6 +33,7 @@ import {
   STATES,
   statesFor,
   TYPES,
+  warningAbout,
 } from "../rules.ts";
 import { useShortcuts } from "../shortcuts.ts";
 
@@ -96,8 +98,9 @@ export function TaskPage() {
         <aside className="task-side" aria-label="Details and actions">
           {/* The next step comes first, so nobody has to scroll for it. */}
           <Actions task={task} me={me} access={access} members={members.data ?? []} />
+          <PullRequests task={task} />
           <Properties task={task} me={me} access={access} members={members.data ?? []} />
-          {isOpen(task) && <Branch task={task} />}
+          {isOpen(task) && !task.pullRequests.length && <Branch task={task} canConnect={manage} />}
           {access.manage && isOpen(task) && task.assignee && (
             <details className="other">
               <summary>Hand to someone else</summary>
@@ -336,7 +339,9 @@ function DueDate({ value, onSave }: { value: string; onSave: (date: string) => v
 }
 
 /** Every branch starts with the task's key. That is how a pull request finds its task. */
-function Branch({ task }: { task: Task }) {
+function Branch({ task, canConnect }: { task: Task; canConnect: boolean }) {
+  const project = projectOf(task.key);
+  const repo = useProject(project).data?.project.githubRepo;
   const name = branchName(task);
   return (
     <section className="branch" aria-label="Git branch">
@@ -350,6 +355,16 @@ function Branch({ task }: { task: Task }) {
           Copy git command
         </button>
       </div>
+      {repo ? (
+        <p className="quiet">Open a pull request in {repo} from this branch, and it shows up here.</p>
+      ) : (
+        canConnect && (
+          <p className="quiet">
+            To see pull requests here, add the GitHub repository in the{" "}
+            <Link to={`/projects/${project}/settings`}>project settings</Link>.
+          </p>
+        )
+      )}
     </section>
   );
 }
@@ -398,12 +413,14 @@ function Actions(props: { task: Task; me: Me; access: Access; members: ProjectMe
 function Decision({ task }: { task: Task }) {
   const action = useAction();
   const [note, setNote] = useState("");
+  const warning = warningAbout(task);
   const decide = (run: () => Promise<unknown>, done: string) =>
     action.mutate({ run, refresh: taskKeys(task.key), done }, { onSuccess: () => setNote("") });
 
   return (
     <section className="panel stack">
       <h3>Your decision</h3>
+      {warning && <p className="problem">{warning}</p>}
       <label>
         Note to {task.assignee?.name ?? "the developer"}
         <textarea

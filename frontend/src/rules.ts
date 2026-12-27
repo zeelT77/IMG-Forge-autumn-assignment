@@ -1,7 +1,7 @@
 // Names, orders and permissions. The permissions only decide which buttons to
 // show. Tracker checks every request again, so nothing here protects anything.
 
-import { api, type Activity, type Me, type Notification, type Priority, type ProjectMember, type Role, type State, type Task, type TaskType } from "./api.ts";
+import { api, type Activity, type Me, type Notification, type Priority, type ProjectMember, type PullRequest, type Role, type State, type Task, type TaskType } from "./api.ts";
 
 export const STATES: Record<State, string> = {
   backlog: "Backlog",
@@ -101,9 +101,47 @@ export function describe(a: Activity): string {
       return `edited the ${a.data.fields}`;
     case "approved":
       return "approved the task";
+    case "pull_request_opened":
+      return `opened pull request #${a.data.number}: ${a.data.title}`;
+    case "pull_request_ready":
+      return `marked pull request #${a.data.number} as ready for review`;
+    case "pull_request_merged":
+      return `merged pull request #${a.data.number}`;
+    case "pull_request_closed":
+      return `closed pull request #${a.data.number} without merging it`;
+    case "pull_request_reopened":
+      return `opened pull request #${a.data.number} again`;
+    case "github_review":
+      return `${word(VERDICTS, a.data.verdict)} pull request #${a.data.number} on GitHub`;
+    case "ci_passed":
+      return `ran the checks. ${a.data.name} passed`;
+    case "ci_failed":
+      return `ran the checks. ${a.data.name} failed`;
     default: // a newer Tracker may send types we don't know yet
       return a.type.replaceAll("_", " ");
   }
+}
+
+const VERDICTS = { approved: "approved", changes_requested: "asked for changes in", commented: "reviewed" };
+
+/** Who did something that no member of Forge did: a GitHub name, GitHub itself, or Forge. */
+export function outsider(a: Activity): string {
+  if (a.data.by) return a.data.by;
+  return a.type.startsWith("ci_") ? "GitHub" : "Forge";
+}
+
+/** One word for all checks of a pull request: the worst one counts. */
+export function checksOf(pr: PullRequest): "failed" | "running" | "passed" | undefined {
+  return (["failed", "running", "passed"] as const).find((state) => pr.checks.some((c) => c.state === state));
+}
+
+/** What a mentor should know about the tests before approving. */
+export function warningAbout(task: Task): string | undefined {
+  const open = task.pullRequests.filter((pr) => pr.state === "open" || pr.state === "draft");
+  const numbers = (state: string) => open.filter((pr) => checksOf(pr) === state).map((pr) => `#${pr.number}`);
+  if (numbers("failed").length) return `The checks failed on ${numbers("failed").join(" and ")}.`;
+  if (numbers("running").length) return `The checks on ${numbers("running").join(" and ")} are still running.`;
+  return undefined;
 }
 
 /** Finds the people written as @Name. "@Meera" is enough if there is only one Meera. */
@@ -270,6 +308,10 @@ export function announce(n: Notification): string {
       return "requested changes";
     case "approved":
       return "approved your work";
+    case "ci_failed":
+      return "The checks failed on GitHub";
+    case "github_review":
+      return "There is a new review on GitHub";
     case "unblocked":
       return "Nothing is in the way any more";
     default:

@@ -114,7 +114,7 @@ beforeEach(() => {
   task = {
     key: "CHK-1", title: "Dark mode", description: "", acceptanceCriteria: "- A switch", state: "todo",
     priority: "high", type: "feature", createdBy: ravi, assignee: null, version: 1, reviewer: null, dueDate: null, estimate: null, labels: [],
-    milestone: null, checklistDone: 0, checklistTotal: 0, openBlockers: 0,
+    milestone: null, checklistDone: 0, checklistTotal: 0, openBlockers: 0, pullRequests: [],
     createdAt: "2026-12-25T10:00:00Z", updatedAt: "2026-12-25T10:00:00Z",
   };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -440,4 +440,20 @@ test("a reminder cannot be set for a time that is over", async () => {
   await person.click(within(dialog).getByRole("button", { name: "Add reminder" }));
   expect(within(dialog).getByRole("alert").textContent).toMatch(/already over/);
   expect(requests).toEqual([]);
+});
+
+test("a pull request shows its checks, and a mentor is warned about failed ones", async () => {
+  const pr = {
+    number: 12, title: "Add dark mode", url: "https://github.com/img/chakra/pull/12", branch: "chk-1-dark-mode",
+    author: "meera-gh", state: "open" as const,
+    checks: [{ name: "CI", state: "failed" as const, url: "https://github.com/img/chakra/actions/runs/1" }],
+  };
+  task = { ...task, assignee: meera, state: "in_review", pullRequests: [pr] };
+  open("/tasks/CHK-1");
+  const pulls = within(await screen.findByRole("region", { name: "Pull requests" }));
+  expect(pulls.getByRole("link", { name: "#12 Add dark mode" }).getAttribute("href")).toBe(pr.url);
+  expect(pulls.getByRole("link", { name: "CI failed" }).getAttribute("href")).toBe(pr.checks[0]!.url);
+  expect(screen.getByText("The checks failed on #12.")).toBeTruthy();
+  // It is only a warning. The person decides.
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(false);
 });

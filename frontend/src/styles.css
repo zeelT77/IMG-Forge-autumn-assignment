@@ -13,6 +13,8 @@
   --orange-pale: #ffe6cf;
   --red: #c4122f;
   --red-pale: #ffe1e5;
+  --green: #0a6638;
+  --green-pale: #d3f5e1;
   --violet: #6b2fd0;
   --violet-pale: #ecdfff;
   --amber-pale: #fff0c2;
@@ -42,6 +44,8 @@
   --orange-pale: #55300f;
   --red: #ff8f9c;
   --red-pale: #581c28;
+  --green: #82e6ad;
+  --green-pale: #14432a;
   --violet: #c9a8ff;
   --violet-pale: #3c2669;
   --amber-pale: #4c3a0b;
@@ -668,6 +672,20 @@ summary { cursor: pointer; }
 .branch .actions { display: grid; grid-template-columns: 1fr 1fr; }
 .branch .button { padding: 10px 8px; }
 .other summary { padding: 4px 0; color: var(--accent); }
+.pulls { display: grid; gap: 12px; }
+.pulls article { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.pulls article > a { font-weight: 600; }
+.pulls p { display: flex; gap: 8px; align-items: center; margin: 0; }
+.pulls [class^="check-"] a { color: inherit; }
+.check-passed { color: var(--green); }
+.check-failed { color: var(--red); }
+.check-running { color: var(--orange); }
+.check-cancelled { color: var(--soft); }
+.chip.check-passed, .chip.pull-open { color: var(--green); background: var(--green-pale); border-color: transparent; }
+.chip.check-failed, .chip.pull-closed { color: var(--red); background: var(--red-pale); border-color: transparent; }
+.chip.check-running { color: var(--orange); background: var(--orange-pale); border-color: transparent; }
+.chip.pull-merged { color: var(--violet); background: var(--violet-pale); border-color: transparent; }
+.chip.mark { display: inline-flex; gap: 4px; align-items: center; }
 .other .panel { margin-top: 12px; }
 .stamp { display: flex; align-items: center; gap: 14px; padding: 18px 20px; font-size: 1.0625rem; font-weight: 600; color: var(--accent); background: var(--main-pale); border-radius: 14px; }
 .pulse { flex: none; width: 12px; height: 12px; margin: 0 4px; background: var(--main); border-radius: 50%; }

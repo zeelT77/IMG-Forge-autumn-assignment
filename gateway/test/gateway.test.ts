@@ -9,6 +9,7 @@ import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { SignJWT } from "jose";
 
 import { IdentityService } from "../gen/forge/identity/v1/identity_service_pb.js";
+import { CheckState, PullRequestState } from "../gen/forge/tracker/v1/github_pb.js";
 import { ProjectRole } from "../gen/forge/tracker/v1/project_pb.js";
 import { TaskPriority, TaskState, TaskType } from "../gen/forge/tracker/v1/task_pb.js";
 import { TrackerService } from "../gen/forge/tracker/v1/tracker_service_pb.js";
@@ -39,6 +40,17 @@ const task = {
   type: TaskType.BUG,
   createdBy: { memberId: "ravi-id", name: "Ravi" },
   version: 3,
+  pullRequests: [
+    {
+      number: 12,
+      title: "Add dark mode",
+      url: "https://github.com/img/chakra/pull/12",
+      branch: "chk-1-dark-mode",
+      author: "meera-gh",
+      state: PullRequestState.DRAFT,
+      checks: [{ name: "CI", state: CheckState.FAILED, url: "https://github.com/img/chakra/actions/runs/1" }],
+    },
+  ],
 };
 
 beforeEach(async () => {
@@ -105,6 +117,11 @@ beforeEach(async () => {
       createTask(request, { requestHeader }) {
         note("createTask", request, requestHeader);
         return { task };
+      },
+      receiveGithubEvent(request, { requestHeader }) {
+        note("receiveGithubEvent", request, requestHeader);
+        if (request.signature !== "sha256=good") throw new ConnectError("not signed by GitHub", Code.Unauthenticated);
+        return {};
       },
       createReminder(request, { requestHeader }) {
         note("createReminder", request, requestHeader);
@@ -305,4 +322,43 @@ test("a reminder keeps its exact moment, whatever the time zone", async () => {
   assert.equal(added.statusCode, 201);
   assert.deepEqual(added.json().reminder, { id: "r1", text: "Call Ravi", remindAt: "2026-12-30T04:30:00.000Z" });
   for (const bad of ["2026-12-30T10:00:00", "tomorrow", ""]) assert.equal((await add(bad)).statusCode, 400);
+});
+
+test("a message from GitHub is passed on byte by byte, without a login", async () => {
+  const send = (signature: string) =>
+    app.inject({
+      method: "POST",
+      url: "/webhooks/github",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "pull_request",
+        "x-github-delivery": "d-1",
+        "x-hub-signature-256": signature,
+      },
+      // The extra spaces must survive. Otherwise the signature is wrong.
+      payload: '{ "title":  "Grün \\u00fc" }',
+    });
+  const response = await send("sha256=good");
+  assert.equal(response.statusCode, 204);
+  const { request, headers } = calls[0]!;
+  assert.equal(Buffer.from(request.body).toString(), '{ "title":  "Grün \\u00fc" }');
+  assert.deepEqual([request.event, request.deliveryId], ["pull_request", "d-1"]);
+  assert.equal(headers.get("authorization"), null);
+  assert.ok(headers.get("x-correlation-id"));
+  assert.equal((await send("sha256=bad")).statusCode, 401);
+});
+
+test("a task brings its pull requests", async () => {
+  const response = await app.inject({ url: "/api/tasks/CHK-1", headers: { cookie } });
+  assert.deepEqual(response.json().task.pullRequests, [
+    {
+      number: 12,
+      title: "Add dark mode",
+      url: "https://github.com/img/chakra/pull/12",
+      branch: "chk-1-dark-mode",
+      author: "meera-gh",
+      state: "draft",
+      checks: [{ name: "CI", state: "failed", url: "https://github.com/img/chakra/actions/runs/1" }],
+    },
+  ]);
 });

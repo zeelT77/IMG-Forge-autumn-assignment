@@ -32,7 +32,7 @@ func notify(ctx context.Context, tx pgx.Tx, taskID, actorID uuid.UUID, notices [
 		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO notifications (member_id, task_id, actor_id, type, text)
-			VALUES ($1, $2, $3, $4, left($5, 200))`, n.MemberID, taskID, actorID, n.Type, n.Text)
+			VALUES ($1, $2, $3, $4, left($5, 200))`, n.MemberID, taskID, idOrNull(actorID), n.Type, n.Text)
 		if err != nil {
 			return err
 		}

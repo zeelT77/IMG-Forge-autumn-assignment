@@ -10,6 +10,11 @@ import {
   type Comment,
   CommentVisibilitySchema,
 } from "../gen/forge/tracker/v1/activity_pb.js";
+import {
+  CheckStateSchema,
+  type PullRequest,
+  PullRequestStateSchema,
+} from "../gen/forge/tracker/v1/github_pb.js";
 import type { Notification, Progress, Week } from "../gen/forge/tracker/v1/progress_pb.js";
 import {
   type Label,
@@ -55,6 +60,9 @@ export const roles = words(ProjectRoleSchema, "PROJECT_ROLE_");
 export const visibilities = words(CommentVisibilitySchema, "COMMENT_VISIBILITY_");
 export const memberStatuses = words(MemberStatusSchema, "MEMBER_STATUS_");
 export const projectStatuses = words(ProjectStatusSchema, "PROJECT_STATUS_");
+
+const pullRequestStates = words(PullRequestStateSchema, "PULL_REQUEST_STATE_");
+const checkStates = words(CheckStateSchema, "CHECK_STATE_");
 
 const time = (t: Timestamp | undefined) => (t ? timestampDate(t).toISOString() : null);
 
@@ -112,6 +120,18 @@ export function checklistItem(i: ChecklistItem | undefined) {
   return { id: i.itemId, text: i.text, done: i.done };
 }
 
+function pullRequest(p: PullRequest) {
+  return {
+    number: p.number,
+    title: p.title,
+    url: p.url,
+    branch: p.branch,
+    author: p.author,
+    state: pullRequestStates.toWord(p.state),
+    checks: p.checks.map((c) => ({ name: c.name, state: checkStates.toWord(c.state), url: c.url })),
+  };
+}
+
 export function task(t: Task | undefined) {
   if (!t) throw new Error("Tracker sent no task");
   return {
@@ -132,6 +152,7 @@ export function task(t: Task | undefined) {
     checklistDone: t.checklistDone,
     checklistTotal: t.checklistTotal,
     openBlockers: t.openBlockers,
+    pullRequests: t.pullRequests.map(pullRequest),
     version: t.version,
     createdAt: time(t.createdAt),
     updatedAt: time(t.updatedAt),

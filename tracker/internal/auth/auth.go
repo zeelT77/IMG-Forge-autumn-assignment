@@ -49,6 +49,12 @@ var methodScopes = map[string]string{
 	trackerv1.TrackerService_AddComment_FullMethodName:         "tasks:write",
 }
 
+// withoutToken lists the rpcs that do not come from a member. They must prove in
+// another way who sent them.
+var withoutToken = map[string]bool{
+	trackerv1.TrackerService_ReceiveGithubEvent_FullMethodName: true, // signed by GitHub
+}
+
 func (c Caller) mayCall(method string) bool {
 	if c.Scopes == nil {
 		return true
@@ -145,9 +151,13 @@ func (v *Verifier) key(ctx context.Context, keyID string) (crypto.PublicKey, err
 }
 
 // Interceptor runs before every rpc and stops requests without a valid token.
+// Only the rpcs in withoutToken need none.
 func (v *Verifier) Interceptor(
 	ctx context.Context, request any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler,
 ) (any, error) {
+	if withoutToken[info.FullMethod] {
+		return next(ctx, request)
+	}
 	md, _ := metadata.FromIncomingContext(ctx)
 	values := md.Get("authorization")
 	if len(values) == 0 {

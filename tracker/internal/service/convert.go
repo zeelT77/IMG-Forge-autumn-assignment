@@ -49,6 +49,18 @@ var (
 		trackerv1.CommentVisibility_COMMENT_VISIBILITY_PUBLIC:   "public",
 		trackerv1.CommentVisibility_COMMENT_VISIBILITY_INTERNAL: "internal",
 	}
+	pullRequestStateNames = map[trackerv1.PullRequestState]string{
+		trackerv1.PullRequestState_PULL_REQUEST_STATE_DRAFT:  "draft",
+		trackerv1.PullRequestState_PULL_REQUEST_STATE_OPEN:   "open",
+		trackerv1.PullRequestState_PULL_REQUEST_STATE_MERGED: "merged",
+		trackerv1.PullRequestState_PULL_REQUEST_STATE_CLOSED: "closed",
+	}
+	checkStateNames = map[trackerv1.CheckState]string{
+		trackerv1.CheckState_CHECK_STATE_RUNNING:   "running",
+		trackerv1.CheckState_CHECK_STATE_PASSED:    "passed",
+		trackerv1.CheckState_CHECK_STATE_FAILED:    "failed",
+		trackerv1.CheckState_CHECK_STATE_CANCELLED: "cancelled",
+	}
 	typeNames = map[trackerv1.TaskType]string{
 		trackerv1.TaskType_TASK_TYPE_FEATURE: "feature",
 		trackerv1.TaskType_TASK_TYPE_BUG:     "bug",
@@ -131,10 +143,26 @@ func taskToProto(t store.Task) *trackerv1.Task {
 	for _, label := range t.Labels {
 		task.Labels = append(task.Labels, labelToProto(label))
 	}
+	for _, pr := range t.PullRequests {
+		task.PullRequests = append(task.PullRequests, pullRequestToProto(pr))
+	}
 	if t.Milestone != nil {
 		task.Milestone = milestoneToProto(*t.Milestone)
 	}
 	return task
+}
+
+func pullRequestToProto(p store.PullRequest) *trackerv1.PullRequest {
+	pr := &trackerv1.PullRequest{
+		Number: uint32(p.Number), Title: p.Title, Url: p.URL, Branch: p.Branch, Author: p.Author,
+		State: enumOf(pullRequestStateNames, p.State),
+	}
+	for _, check := range p.Checks {
+		pr.Checks = append(pr.Checks, &trackerv1.Check{
+			Name: check.Name, State: enumOf(checkStateNames, check.State), Url: check.URL,
+		})
+	}
+	return pr
 }
 
 func tasksToProto(tasks []store.Task) []*trackerv1.Task {

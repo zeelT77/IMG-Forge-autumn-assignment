@@ -243,6 +243,11 @@ async def review_task(task: str) -> str:
     """Gather a task and its acceptance criteria, to think about whether it is ready."""
     details = convert.task_details(await ask_tracker("GetTask", pb.GetTaskRequest(task=task)))
     comments = "\n".join(f"- {c['author']}: {c['body']}" for c in details["comments"]) or "(none)"
+    pull_requests = "\n".join(
+        f"- #{p['number']} ({p['state']}): {p['url']}, checks: "
+        + (", ".join(f"{name} {state}" for name, state in p["checks"].items()) or "none yet")
+        for p in details["pull_requests"]
+    )
     return f"""Help me review {details["key"]}: {details["title"]}
 
 State: {details["state"]}. Assignee: {details["assignee"] or "nobody"}.
@@ -253,8 +258,11 @@ State: {details["state"]}. Assignee: {details["assignee"] or "nobody"}.
 ## Acceptance criteria
 {details["acceptance_criteria"] or "(none)"}
 
+## Pull requests
+{pull_requests or "(none linked yet)"}
+
 ## Comments
 {comments}
 
-No pull request is linked in Forge yet. Go through the acceptance criteria one by one and tell me what
+Go through the acceptance criteria one by one and tell me what
 I should check before I approve. The official review runs on GitHub, and only I can approve the task."""

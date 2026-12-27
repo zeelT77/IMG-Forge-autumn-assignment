@@ -27,6 +27,11 @@ docker compose exec postgres psql -U tracker_svc  -d tracker  -c "select current
 docker compose exec postgres psql -U tracker_svc  -d identity -c "select 1;"
 ```
 
+## Connect GitHub
+
+Once, from `tracker/`: `go run ./cmd/github-setup`. It opens a page with one button, and writes the lines
+`GITHUB_...` into `deploy/.env` and the App's key into `deploy/github-app.pem`. Git ignores both files.
+
 ## Reset everything
 
 `postgres/init/` runs only on the first start. After changing it or the passwords, wipe the data:

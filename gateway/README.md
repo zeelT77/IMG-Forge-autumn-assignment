@@ -11,6 +11,7 @@ src/errors.ts      turns gRPC errors into web errors
 src/convert.ts     turns gRPC messages into JSON
 src/services.ts    the gRPC clients
 src/routes/        the addresses, by subject
+tunnel.ts          brings GitHub's messages to your computer
 examples/demo.ts   uses the gateway the way a browser does
 test/              runs without Docker and without the other services
 ```
@@ -30,6 +31,7 @@ Start Postgres, Identity and Tracker first.
 npm start           # http://127.0.0.1:8080
 npm run dev         # the same, and restarts when you save a file
 npm run demo        # in another terminal
+npm run github      # in another terminal, if GitHub is connected (see tracker/README.md)
 npm test
 npm run check       # type errors
 ```
@@ -59,6 +61,8 @@ All of them start with `/api`. Everything except login and logout needs the logi
 | `POST /tasks/:task/handoff`, `/submit`, `/approve`, `/request-changes`, `/comments` | Working on a task |
 | `POST /tasks/:task/checklist`, `PATCH, DELETE /tasks/:task/checklist/:item` | Checklist |
 | `POST /tasks/:task/blockers`, `DELETE /tasks/:task/blockers/:blocker` | Tasks that must be finished first |
+
+GitHub uses one more address, `POST /webhooks/github`. It has no login. Tracker checks its signature.
 
 - Changes to a task need `expectedVersion`. If someone else was faster, the answer is
   `409 changed_by_someone_else`.

@@ -8,6 +8,7 @@ import Fastify, { type FastifyServerOptions, LogController } from "fastify";
 
 import { requireLogin, TokenChecker } from "./auth.ts";
 import { errorHandler, HttpError } from "./errors.ts";
+import { githubRoutes } from "./routes/github.ts";
 import { progressRoutes } from "./routes/progress.ts";
 import { reminderRoutes } from "./routes/reminders.ts";
 import { projectRoutes } from "./routes/projects.ts";
@@ -41,6 +42,7 @@ export async function buildApp(services: Services, logger: FastifyServerOptions[
 
   app.get("/health", async () => ({ status: "ok" }));
 
+  await app.register(githubRoutes(services));
   await app.register(publicRoutes(services), { prefix: "/api" });
   await app.register(
     async (api) => {

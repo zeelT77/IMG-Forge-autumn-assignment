@@ -37,5 +37,5 @@ docker compose up --build
 |---|---|---|
 | 15 Nov | Proposal, contracts, ER diagrams, wireframes | Done (`docs/`) |
 | 8 Dec  | Identity, Tracker, gateway, MCP over gRPC + events | In progress |
-| 28 Dec | Chat, GitHub review pipeline, frontend | In progress (frontend done) |
+| 28 Dec | Chat, GitHub review pipeline, frontend | In progress (frontend and pipeline done, without the AI review) |
 | 5 Jan  | Final demo | Not started |

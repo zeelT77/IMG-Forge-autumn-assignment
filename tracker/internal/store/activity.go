@@ -12,6 +12,7 @@ import (
 type Change struct {
 	Type string
 	Data map[string]string
+	Link string // may be empty
 	// Who should get a notification about it.
 	Notify []Notice
 }
@@ -47,18 +48,26 @@ type Comment struct {
 
 // addActivity is called inside the transaction that makes the change, so the
 // timeline can never disagree with the task.
+// The actor is uuid.Nil if no member did it, but GitHub.
 func addActivity(ctx context.Context, tx pgx.Tx, taskID, actorID uuid.UUID, c Change) error {
 	data := c.Data
 	if data == nil {
 		data = map[string]string{}
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO activity_events (task_id, actor_id, type, data)
-		VALUES ($1, $2, $3, $4)`, taskID, actorID, c.Type, data)
+		INSERT INTO activity_events (task_id, actor_id, type, data, link_url)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''))`, taskID, idOrNull(actorID), c.Type, data, c.Link)
 	if err != nil {
 		return err
 	}
 	return notify(ctx, tx, taskID, actorID, c.Notify)
+}
+
+func idOrNull(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
 }
 
 // Timeline lists what happened to a task, oldest first.

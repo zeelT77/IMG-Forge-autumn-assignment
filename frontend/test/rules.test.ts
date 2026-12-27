@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe as group, expect, test, vi } from "vitest";
 
-import type { Activity, Me, ProjectMember, Task } from "../src/api.ts";
+import type { Activity, CheckState, Me, ProjectMember, PullRequest, Task } from "../src/api.ts";
 import { matches } from "../src/components/Filters.tsx";
 import {
   accessIn,
   addDays,
   branchName,
+  checksOf,
   clock,
   dayOf,
   daysUntil,
@@ -18,7 +19,9 @@ import {
   momentAt,
   monthDays,
   moveMonth,
+  outsider,
   statesFor,
+  warningAbout,
 } from "../src/rules.ts";
 
 const member = (id: string, name: string, ...roles: ProjectMember["roles"]): ProjectMember => ({ id, name, roles });
@@ -65,7 +68,31 @@ test("the timeline speaks in sentences", () => {
   expect(line({ type: "milestone_changed", data: { from: "Demo", to: "Final" } })).toBe("changed the milestone from Demo to Final");
   expect(line({ type: "due_date_changed", data: { from: "2026-12-30", to: "" } })).toBe("removed the due date");
   expect(line({ type: "reviewer_changed", to })).toBe("asked Meera K to review");
-  expect(line({ type: "ci_passed" })).toBe("ci passed");
+  expect(line({ type: "something_new" })).toBe("something new");
+});
+
+test("what GitHub did reads like a sentence", () => {
+  const line = (type: string, data: Record<string, string>) => {
+    const a = { type, data } as unknown as Activity;
+    return `${outsider(a)} ${describe(a)}`;
+  };
+  const by = { number: "12", title: "Dark mode", by: "meera-gh" };
+  expect(line("pull_request_opened", by)).toBe("meera-gh opened pull request #12: Dark mode");
+  expect(line("github_review", { ...by, verdict: "changes_requested" })).toBe(
+    "meera-gh asked for changes in pull request #12 on GitHub",
+  );
+  expect(line("ci_failed", { number: "12", name: "CI" })).toBe("GitHub ran the checks. CI failed");
+});
+
+test("the worst check counts, and only for open pull requests", () => {
+  const pr = (number: number, state: PullRequest["state"], ...checks: CheckState[]) =>
+    ({ number, state, checks: checks.map((c) => ({ state: c })) }) as PullRequest;
+  expect(checksOf(pr(1, "open", "passed", "failed", "running"))).toBe("failed");
+  expect(checksOf(pr(1, "open", "passed", "cancelled"))).toBe("passed");
+  expect(checksOf(pr(1, "open"))).toBeUndefined();
+  const warn = (...pullRequests: PullRequest[]) => warningAbout(task({ pullRequests }));
+  expect(warn(pr(1, "closed", "failed"), pr(2, "open", "passed"))).toBeUndefined();
+  expect(warn(pr(2, "open", "running"))).toBe("The checks on #2 are still running.");
 });
 
 test("initials", () => {

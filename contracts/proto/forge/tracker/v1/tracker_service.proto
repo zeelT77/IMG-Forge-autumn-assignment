@@ -95,6 +95,11 @@ service TrackerService {
   rpc DeleteReminder(DeleteReminderRequest) returns (DeleteReminderResponse);
   // What the whole project finished lately, without comparing people.
   rpc GetTeamProgress(GetTeamProgressRequest) returns (GetTeamProgressResponse);
+
+  // ---- GitHub ----
+  // The only rpc without an access token. The gateway passes on what GitHub sent,
+  // and Tracker checks GitHub's signature before it believes a word of it.
+  rpc ReceiveGithubEvent(ReceiveGithubEventRequest) returns (ReceiveGithubEventResponse);
 }
 
 message CreateProjectRequest {
@@ -523,3 +528,16 @@ message DeleteReminderRequest {
 }
 
 message DeleteReminderResponse {}
+
+message ReceiveGithubEventRequest {
+  // From the header X-GitHub-Event, e.g. "pull_request".
+  string event = 1;
+  // From X-GitHub-Delivery. The same delivery is never handled twice.
+  string delivery_id = 2;
+  // From X-Hub-Signature-256.
+  string signature = 3;
+  // Exactly the bytes that GitHub sent, because the signature is about them.
+  bytes body = 4;
+}
+
+message ReceiveGithubEventResponse {}

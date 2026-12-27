@@ -4,7 +4,7 @@ from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from forge.tracker.v1 import activity_pb2, project_pb2, task_pb2
+from forge.tracker.v1 import activity_pb2, github_pb2, project_pb2, task_pb2
 
 
 def enum_number(enum: Any, prefix: str, word: str) -> int:
@@ -50,6 +50,18 @@ def task(t: task_pb2.Task) -> dict[str, Any]:
     }
 
 
+def pull_request(p: github_pb2.PullRequest) -> dict[str, Any]:
+    return {
+        "number": p.number,
+        "title": p.title,
+        "url": p.url,
+        "branch": p.branch,
+        "author": p.author,
+        "state": enum_word(github_pb2.PullRequestState, "PULL_REQUEST_STATE", p.state),
+        "checks": {c.name: enum_word(github_pb2.CheckState, "CHECK_STATE", c.state) for c in p.checks},
+    }
+
+
 def comment(c: activity_pb2.Comment) -> dict[str, Any]:
     return {
         "author": c.author.name,
@@ -83,6 +95,7 @@ def task_details(response: Any) -> dict[str, Any]:
         "created_by": t.created_by.name,
         "created_at": t.created_at.ToJsonString(),
         "updated_at": t.updated_at.ToJsonString(),
+        "pull_requests": [pull_request(p) for p in t.pull_requests],
         "comments": [comment(c) for c in response.comments],
         "timeline": [activity(a) for a in response.timeline],
     }

@@ -17,6 +17,7 @@ import type { Me, State, Task } from "../api.ts";
 import { Filters, useFilters } from "../components/Filters.tsx";
 import { ProjectHeader } from "../components/ProjectHeader.tsx";
 import { PersonPhoto } from "../components/PersonCard.tsx";
+import { PullRequestMark } from "../components/PullRequests.tsx";
 import { Due, LabelChip, Loading, PriorityName, Problem, StateDot } from "../components/small.tsx";
 import { taskKeys, useAction, useMembers, useTasks } from "../data.ts";
 import { useGlide } from "../motion.ts";
@@ -182,9 +183,10 @@ function Card({ task }: { task: Task }) {
         <PriorityName priority={task.priority} />
       </div>
       <h3>{task.title}</h3>
-      {(task.labels.length > 0 || task.openBlockers > 0 || task.assignee?.hasLeft) && (
+      {(task.labels.length > 0 || task.openBlockers > 0 || task.pullRequests.length > 0 || task.assignee?.hasLeft) && (
         <div className="chips">
           {task.openBlockers > 0 && <span className="chip">Waits for {task.openBlockers}</span>}
+          <PullRequestMark task={task} />
           {task.assignee?.hasLeft && <span className="chip late">Needs a new person</span>}
           {task.labels.map((l) => (
             <LabelChip key={l.id} label={l} />

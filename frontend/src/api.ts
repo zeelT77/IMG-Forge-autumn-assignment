@@ -72,6 +72,20 @@ export interface ProjectDetails {
   milestones: Milestone[];
 }
 
+export type CheckState = "running" | "passed" | "failed" | "cancelled";
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+  branch: string;
+  /** A GitHub name. */
+  author: string;
+  state: "draft" | "open" | "merged" | "closed";
+  /** The results for its newest commit. */
+  checks: { name: string; state: CheckState; url: string }[];
+}
+
 export interface Task {
   key: string;
   title: string;
@@ -90,6 +104,8 @@ export interface Task {
   checklistDone: number;
   checklistTotal: number;
   openBlockers: number;
+  /** The newest one first. */
+  pullRequests: PullRequest[];
   version: number;
   createdAt: string;
   updatedAt: string;

@@ -19,7 +19,7 @@ from mcp.client.streamable_http import streamable_http_client
 import forge_mcp  # noqa: F401  (puts gen/ on the path)
 from forge.identity.v1 import identity_service_pb2 as identity_pb
 from forge.identity.v1 import identity_service_pb2_grpc as identity_grpc
-from forge.tracker.v1 import project_pb2, task_pb2
+from forge.tracker.v1 import github_pb2, project_pb2, task_pb2
 from forge.tracker.v1 import tracker_service_pb2 as pb
 from forge.tracker.v1 import tracker_service_pb2_grpc as tracker_grpc
 
@@ -63,6 +63,14 @@ class FakeTracker(tracker_grpc.TrackerServiceServicer):
                 "priority": task_pb2.TASK_PRIORITY_HIGH,
                 "type": task_pb2.TASK_TYPE_FEATURE,
                 "version": 3,
+                "pull_requests": [
+                    github_pb2.PullRequest(
+                        number=12,
+                        url="https://github.com/img/chakra/pull/12",
+                        state=github_pb2.PULL_REQUEST_STATE_OPEN,
+                        checks=[github_pb2.Check(name="CI", state=github_pb2.CHECK_STATE_FAILED)],
+                    )
+                ],
                 **changes,
             }
         )

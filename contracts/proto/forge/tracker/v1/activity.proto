@@ -30,8 +30,11 @@ message Activity {
   // "type_changed", "due_date_changed", "estimate_changed",
   // "milestone_changed", "reviewer_changed", "labels_changed",
   // "blocker_added", "blocker_removed", "edited", "handoff",
-  // "changes_requested" or "approved". More are added later, so show unknown
-  // types too instead of failing.
+  // "changes_requested" or "approved".
+  // From GitHub: "pull_request_opened", "pull_request_ready",
+  // "pull_request_merged", "pull_request_closed", "pull_request_reopened",
+  // "github_review", "ci_passed" or "ci_failed".
+  // More are added later, so show unknown types too instead of failing.
   string type = 2;
   // Who did it. Not set for something the system did by itself.
   Person actor = 3;
@@ -40,6 +43,9 @@ message Activity {
   //   edited: fields
   //   blocker_added, blocker_removed: task
   //   handoff, changes_requested, approved: note
+  //   pull_request_*, github_review: number, title, by (a GitHub name)
+  //   github_review: verdict ("approved", "changes_requested" or "commented"), note
+  //   ci_passed, ci_failed: number, name (of the workflow)
   map<string, string> data = 4;
   // For a handoff or a new reviewer: who it was before, and who it is now.
   Person from_person = 5;

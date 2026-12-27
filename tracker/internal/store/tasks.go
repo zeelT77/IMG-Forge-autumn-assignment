@@ -29,6 +29,7 @@ type Task struct {
 	ChecklistDone      int32
 	ChecklistTotal     int32
 	OpenBlockers       int32
+	PullRequests       []PullRequest // the newest first
 	Version            int32
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
@@ -52,7 +53,8 @@ const selectTask = `
 	       (SELECT count(*) FROM checklist_items ci WHERE ci.task_id = t.id AND ci.done),
 	       (SELECT count(*) FROM checklist_items ci WHERE ci.task_id = t.id),
 	       (SELECT count(*) FROM task_dependencies d JOIN tasks b ON b.id = d.blocker_id
-	        WHERE d.blocked_id = t.id AND b.state NOT IN ('done', 'cancelled'))
+	        WHERE d.blocked_id = t.id AND b.state NOT IN ('done', 'cancelled')),
+	       ` + pullRequestsOfTask + `
 	FROM tasks t
 	JOIN projects p ON p.id = t.project_id
 	LEFT JOIN member_cache c ON c.member_id = t.created_by
@@ -71,7 +73,7 @@ func scanTask(row pgx.CollectableRow) (Task, error) {
 		&assigneeID, &assignee.Name, &assignee.AvatarURL, &assignee.HasLeft,
 		&reviewerID, &reviewer.Name, &reviewer.AvatarURL, &t.DueDate, &t.Estimate,
 		&milestoneID, &milestone.Name, &milestone.DueDate, &t.Labels,
-		&t.ChecklistDone, &t.ChecklistTotal, &t.OpenBlockers)
+		&t.ChecklistDone, &t.ChecklistTotal, &t.OpenBlockers, &t.PullRequests)
 	t.Assignee = personOrNil(assigneeID, assignee)
 	t.Reviewer = personOrNil(reviewerID, reviewer)
 	if milestoneID != nil {
@@ -143,7 +145,7 @@ func (s *Store) ChangeTask(
 		if err != nil {
 			return err
 		}
-		wasOpen := !isClosed(task.State)
+		wasOpen, oldState := !isClosed(task.State), task.State
 		changes, err := decide(&task)
 		if err != nil || len(changes) == 0 {
 			return err
@@ -164,6 +166,11 @@ func (s *Store) ChangeTask(
 		}
 		if err := setLabels(ctx, tx, id, task.Labels); err != nil {
 			return err
+		}
+		if task.State == "in_review" && oldState != "in_review" {
+			if err := wantReady(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		if wasOpen && isClosed(task.State) {
 			if err := notifyUnblocked(ctx, tx, id, actorID); err != nil {
