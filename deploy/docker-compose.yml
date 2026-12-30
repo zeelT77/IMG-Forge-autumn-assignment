@@ -1,10 +1,30 @@
-# IMG Forge - local infrastructure
-# Start:  docker compose up -d      (run from this deploy/ folder)
-# Stop:   docker compose down       (add -v to also wipe all data)
+# All of IMG Forge. Run these from this deploy/ folder:
+#
+#   docker compose up -d --build --wait     start everything: http://localhost:3000
+#   docker compose run --rm seed            sample members, projects, tasks and chats
+#   docker compose down                     stop. The data stays (add -v to wipe it)
+#
+# For working on the code, start only what the services need:
+#
+#   docker compose up -d --wait postgres rabbitmq
 
 name: forge
 
+# Used by several services below.
+x-rabbitmq: &rabbitmq
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_USER:-forge}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in deploy/.env}
+x-services: &services
+  IDENTITY_TARGET: identity:50051
+  TRACKER_TARGET: tracker:50052
+x-needs-both: &needs-both
+  postgres: { condition: service_healthy }
+  rabbitmq: { condition: service_healthy }
+
 services:
+  # ---- Infrastructure ----
+
   # One PostgreSQL server, one database + one user per service.
   # Each service user can connect ONLY to its own database.
   postgres:
@@ -19,34 +39,171 @@ services:
       TRACKER_DB_PASSWORD: ${TRACKER_DB_PASSWORD:?Set TRACKER_DB_PASSWORD in deploy/.env}
       CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD:?Set CHAT_DB_PASSWORD in deploy/.env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      # Over the network, because the first start answers locally before it is ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 20
 
   # Event bus for member.*, task.* and review events.
   rabbitmq:
     image: rabbitmq:4-management
+    hostname: rabbitmq # its data is stored under this name
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-forge}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in deploy/.env}
     ports:
-      - "5672:5672"    # AMQP - what services connect to
-      - "15672:15672"  # Web UI - http://localhost:15672
+      - "127.0.0.1:5672:5672"    # AMQP - what services connect to
+      - "127.0.0.1:15672:15672"  # Web UI - http://localhost:15672
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 10
+
+  # ---- Our services ----
+  # They wait for the infrastructure, but not for each other. If one is off, the
+  # others keep going.
+
+  identity:
+    image: forge/identity
+    build: { context: .., dockerfile: identity/Dockerfile }
+    restart: unless-stopped
+    environment:
+      <<: *rabbitmq
+      IDENTITY_DB_HOST: postgres
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - identity-keys:/keys
+    depends_on: *needs-both
+
+  tracker:
+    image: forge/tracker
+    build: { context: .., dockerfile: tracker/Dockerfile }
+    restart: unless-stopped
+    environment:
+      <<: [*rabbitmq, *services]
+      TRACKER_DB_HOST: postgres
+      TRACKER_DB_PASSWORD: ${TRACKER_DB_PASSWORD}
+      FORGE_TIME_ZONE: ${FORGE_TIME_ZONE:-Asia/Kolkata}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      GITHUB_APP_KEY_FILE: /keys/github-app.pem
+    volumes:
+      - ./keys:/keys:ro
+    depends_on: *needs-both
+
+  gateway:
+    image: forge/gateway
+    build: { context: .., dockerfile: gateway/Dockerfile }
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *services
+      # Everybody comes through the website's door, which says who they really are.
+      GATEWAY_BEHIND_PROXY: "true"
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
+  chat:
+    image: forge/chat
+    build: { context: .., dockerfile: chat/Dockerfile }
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: [*rabbitmq, *services]
+      CHAT_DB_HOST: postgres
+      CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD}
+    depends_on: *needs-both
+
+  # For mentors who use Claude Code: http://localhost:8000/mcp
+  mcp:
+    image: forge/mcp
+    build: { context: .., dockerfile: ai/Dockerfile }
+    restart: unless-stopped
+    init: true
+    environment: *services
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  # The website, and the only door from outside: http://localhost:3000
+  web:
+    image: forge/web
+    build: { context: .., dockerfile: frontend/Dockerfile }
+    restart: unless-stopped
+    environment:
+      FORGE_ADDRESS: ${FORGE_ADDRESS:-:80}
+    ports:
+      - "${FORGE_PORT:-3000}:80"
+      - "${FORGE_HTTPS_PORT:-3443}:443"
+    volumes:
+      - web-certificates:/data
+
+  # Brings GitHub's messages to this computer. Only with COMPOSE_PROFILES=github,
+  # which tracker/cmd/github-setup writes into .env. A server with its own public
+  # address does not need it: GitHub sends to https://<address>/webhooks/github.
+  github:
+    image: forge/gateway
+    pull_policy: never # built above
+    profiles: [github]
+    restart: unless-stopped
+    init: true
+    command: ["node", "tunnel.ts"]
+    healthcheck: { disable: true }
+    environment:
+      GITHUB_WEBHOOK_URL: ${GITHUB_WEBHOOK_URL:-}
+      GATEWAY_URL: http://gateway:8080
+    depends_on: [gateway]
+
+  # ---- Sample data ----
+  # "docker compose run --rm seed" runs these three, one after the other.
+
+  seed-identity:
+    image: forge/identity
+    pull_policy: never # built above
+    profiles: [seed]
+    command: ["seed"]
+    healthcheck: { disable: true }
+    environment:
+      IDENTITY_DB_HOST: postgres
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+    depends_on:
+      identity: { condition: service_healthy } # it creates the tables
+
+  seed-tracker:
+    image: forge/tracker
+    pull_policy: never # built above
+    profiles: [seed]
+    command: ["seed"]
+    healthcheck: { disable: true }
+    environment: *services
+    depends_on:
+      seed-identity: { condition: service_completed_successfully }
+      tracker: { condition: service_healthy }
+
+  seed:
+    image: forge/chat
+    pull_policy: never # built above
+    profiles: [seed]
+    command: ["node", "examples/seed.ts"]
+    healthcheck: { disable: true }
+    environment:
+      <<: *services
+      CHAT_DB_HOST: postgres
+      CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD}
+    depends_on:
+      seed-tracker: { condition: service_completed_successfully }
 
 volumes:
   postgres-data:
   rabbitmq-data:
+  identity-keys:
+  web-certificates:

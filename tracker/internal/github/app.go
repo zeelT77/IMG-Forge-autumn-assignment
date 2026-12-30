@@ -43,7 +43,7 @@ func NewApp() (*App, error) {
 	if id == "" {
 		return nil, nil
 	}
-	path := cmp.Or(os.Getenv("GITHUB_APP_KEY_FILE"), filepath.Join("..", "deploy", "github-app.pem"))
+	path := cmp.Or(os.Getenv("GITHUB_APP_KEY_FILE"), filepath.Join("..", "deploy", "keys", "github-app.pem"))
 	pem, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the key of the GitHub App: %w", err)

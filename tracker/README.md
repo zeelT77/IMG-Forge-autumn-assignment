@@ -32,7 +32,7 @@ go mod tidy
 
 ## Run
 
-Start Postgres and RabbitMQ (`docker compose up -d` in `deploy/`) and Identity (`cargo run` in `identity/`) first.
+Start Postgres and RabbitMQ (`docker compose up -d --wait postgres rabbitmq` in `deploy/`) and Identity (`cargo run` in `identity/`) first.
 
 ```bash
 go run ./cmd/tracker    # server on 127.0.0.1:50052
@@ -108,5 +108,5 @@ Each member has a version number, so an old message that arrives late changes no
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | read from `deploy/.env` |
 | `RABBITMQ_HOST`, `RABBITMQ_PORT` | `127.0.0.1`, `5672` |
 | `GITHUB_APP_ID`, `GITHUB_WEBHOOK_SECRET` | read from `deploy/.env`, made by `cmd/github-setup` |
-| `GITHUB_APP_KEY_FILE` | `../deploy/github-app.pem` |
+| `GITHUB_APP_KEY_FILE` | `../deploy/keys/github-app.pem` |
 | `FORGE_TIME_ZONE` | `Asia/Kolkata`, decides when a day or a week starts |

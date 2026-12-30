@@ -19,6 +19,9 @@ import type { Services } from "./services.ts";
 export async function buildApp(services: Services, logger: FastifyServerOptions["logger"] = false) {
   const app = Fastify({
     logger,
+    // Behind the website's door, the sender's address is in a header. Without the
+    // door, nobody may choose their own address, or the login limit would be useless.
+    trustProxy: process.env.GATEWAY_BEHIND_PROXY === "true" && ((_address, hop) => hop === 0),
     // Each request gets a new ID, which travels with it through every service.
     genReqId: () => randomUUID(),
     // We write one line for each request ourselves, below.

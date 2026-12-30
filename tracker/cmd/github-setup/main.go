@@ -25,7 +25,7 @@ import (
 const (
 	address = "127.0.0.1:8090"
 	envFile = "../deploy/.env"
-	keyFile = "../deploy/github-app.pem"
+	keyFile = "../deploy/keys/github-app.pem"
 	newApp  = "https://github.com/settings/apps/new"
 )
 
@@ -118,8 +118,10 @@ The GitHub App is ready, and its keys are saved in deploy/.
 
   1. In the browser, choose the repository and click Install.
   2. In Forge, write the repository into the project's settings, as owner/name.
-  3. Start Tracker again:             go run ./cmd/tracker
-  4. In a new terminal, in gateway/:  npm run github`)
+  3. Start Forge again. In deploy/:   docker compose up -d --wait
+     Or without Docker, two terminals:
+       in tracker/:                   go run ./cmd/tracker
+       in gateway/:                   npm run github`)
 	return nil
 }
 
@@ -171,6 +173,8 @@ func save(env []byte, app githubApp, public string) error {
 GITHUB_APP_ID=%d
 GITHUB_WEBHOOK_SECRET=%s
 GITHUB_WEBHOOK_URL=%s
+# Also starts the tunnel to GitHub with "docker compose up".
+COMPOSE_PROFILES=github
 `, app.ID, app.WebhookSecret, public)
 	return os.WriteFile(filepath.FromSlash(envFile), []byte(text), 0o600)
 }

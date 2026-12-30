@@ -16,6 +16,7 @@ if (!source) {
   console.error("GitHub is not connected yet. In tracker/, run:  go run ./cmd/github-setup");
   process.exit(1);
 }
-const target = `http://127.0.0.1:${process.env.GATEWAY_PORT ?? 8080}/webhooks/github`;
+const gateway = process.env.GATEWAY_URL ?? `http://127.0.0.1:${process.env.GATEWAY_PORT ?? 8080}`;
+const target = `${gateway}/webhooks/github`;
 await new SmeeClient({ source, target }).start();
 console.log("Leave this open. Messages that arrive while it is closed are not repeated.");

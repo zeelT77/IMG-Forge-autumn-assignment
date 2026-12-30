@@ -23,19 +23,23 @@ No service imports another service's code or reads another service's database.
 
 ## Quick start
 
+You need only Docker.
+
 ```bash
 cd deploy
-cp .env.example .env
-docker compose up --build
+cp .env.example .env                    # then change the passwords
+docker compose up -d --build --wait     # everything: http://localhost:3000
+docker compose run --rm seed            # sample members, projects, tasks and chats
 ```
 
-(Filled in as services land.)
+Log in as `ravi@example.com` (mentor), `meera@example.com` (developer) or `asha@example.com`
+(admin). The password is `forge-dev`. More in `deploy/README.md`.
 
 ## Status
 
 | Checkpoint | Scope | State |
 |---|---|---|
 | 15 Nov | Proposal, contracts, ER diagrams, wireframes | Done (`docs/`) |
-| 8 Dec  | Identity, Tracker, gateway, MCP over gRPC + events | In progress |
+| 8 Dec  | Identity, Tracker, gateway, MCP over gRPC + events | Done |
 | 28 Dec | Chat, GitHub review pipeline, frontend | Done, without the AI review |
-| 5 Jan  | Final demo | Not started |
+| 5 Jan  | Final demo | Docker and sample data are done |

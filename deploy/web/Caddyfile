@@ -1,0 +1,35 @@
+# The one public door. Everything comes in here, and Caddy passes it on.
+# On a real server, set FORGE_ADDRESS to the domain. Caddy then gets an https
+# certificate by itself.
+
+{$FORGE_ADDRESS::80} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
+
+	# The live connection of the chat.
+	handle /api/chat {
+		reverse_proxy chat:8081
+	}
+	handle /api/* {
+		reverse_proxy gateway:8080
+	}
+	handle /webhooks/github {
+		reverse_proxy gateway:8080
+	}
+
+	# The website. Every other address, such as /tasks/CHK-1, gets the same page.
+	handle {
+		root * /srv
+		# These names change with every build, so browsers may keep the files.
+		@built path /assets/*
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

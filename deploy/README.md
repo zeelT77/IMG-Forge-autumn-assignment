@@ -1,52 +1,79 @@
 # deploy
 
-Local infrastructure for IMG Forge: one PostgreSQL server (a separate database and user per
-service) and RabbitMQ. Services are added to `docker-compose.yml` as they are built.
-
-| Container  | Port  | What it is                                     |
-|------------|-------|------------------------------------------------|
-| `postgres` | 5432  | Databases `identity`, `tracker` and `chat`     |
-| `rabbitmq` | 5672  | Event bus (AMQP)                               |
-| `rabbitmq` | 15672 | RabbitMQ web UI: http://localhost:15672        |
+Everything in Docker: all services, the website, one PostgreSQL server (a separate database and
+user per service) and RabbitMQ.
 
 ## Run
 
 ```bash
 cd deploy
-cp .env.example .env        # then edit the passwords
-docker compose up -d
-docker compose ps           # wait until both say (healthy)
+cp .env.example .env                    # once, then change the passwords
+docker compose up -d --build --wait     # the first time takes some minutes
+docker compose run --rm seed            # sample members, projects, tasks and chats
 ```
 
-## Check the databases
+Open http://localhost:3000 and log in as `ravi@example.com` (mentor), `meera@example.com`
+(developer) or `asha@example.com` (admin). The password is `forge-dev`.
+
+| Container  | From this computer             | What it is                                          |
+|------------|--------------------------------|-----------------------------------------------------|
+| `web`      | http://localhost:3000          | The website, and the door to `gateway` and `chat`   |
+| `mcp`      | http://localhost:8000/mcp      | For Claude Code                                     |
+| `postgres` | localhost:5432                 | Databases `identity`, `tracker` and `chat`          |
+| `rabbitmq` | localhost:5672, http://localhost:15672 | Events, and a page to look at them          |
+| `identity`, `tracker`, `gateway`, `chat` | not reachable | Only the other containers talk to them |
+| `github`   | not reachable                  | Brings GitHub's messages here, once GitHub is connected |
+
+| To...                          | Command                                       |
+|--------------------------------|-----------------------------------------------|
+| see what runs                  | `docker compose ps`                           |
+| read the log of one service    | `docker compose logs -f tracker`              |
+| stop, and keep the data        | `docker compose down`                         |
+| start again with nothing       | `docker compose down -v`, then as above       |
+
+## Each service stands alone
 
 ```bash
-docker compose exec postgres psql -U identity_svc -d identity -c "select current_user, current_database();"
-docker compose exec postgres psql -U tracker_svc  -d tracker  -c "select current_user, current_database();"
-# Isolation check - this one must FAIL with "permission denied":
-docker compose exec postgres psql -U tracker_svc  -d identity -c "select 1;"
+docker compose stop identity        # tasks and chat go on, only new logins must wait
+docker compose up -d --wait identity
+
+# One service cannot open the database of another. This must FAIL with "permission denied":
+docker compose exec postgres psql -U tracker_svc -d identity -c "select 1;"
+```
+
+## Work on the code
+
+Start only what the services need, and run the services by hand as their READMEs say. Stop
+the containers of the services first, because both want the same data.
+
+```bash
+docker compose down
+docker compose up -d --wait postgres rabbitmq
 ```
 
 ## Connect GitHub
 
 Once, from `tracker/`: `go run ./cmd/github-setup`. It opens a page with one button, and writes the lines
-`GITHUB_...` into `deploy/.env` and the App's key into `deploy/github-app.pem`. Git ignores both files.
+`GITHUB_...` into `deploy/.env` and the App's key into `deploy/keys/`. Git ignores both.
 
-## Add the database of a new service
+## Change a password, or add the database of a new service
 
-The script in `postgres/init/` creates every database on the first start. If PostgreSQL has already run before,
-add the new password to `.env` and run the script again. It keeps what is there:
+`postgres/init/` runs only on the first start. Afterwards, change `.env` and run the script by
+hand. It keeps the data:
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait postgres
 docker compose exec postgres bash /docker-entrypoint-initdb.d/01-create-databases.sh
+docker compose up -d --wait
 ```
 
-## Reset everything
+## On a server with a domain
 
-`postgres/init/` runs only on the first start. After changing it or the passwords, wipe the data:
+Add these lines to `.env`. Caddy then gets an https certificate by itself.
 
 ```bash
-docker compose down -v
-docker compose up -d
+FORGE_ADDRESS=forge.example.org
+FORGE_PORT=80
+FORGE_HTTPS_PORT=443
+COOKIE_SECURE=true
 ```

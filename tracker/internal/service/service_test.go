@@ -21,7 +21,7 @@ import (
 	"forge/tracker/internal/store"
 )
 
-// These tests use the real Postgres (docker compose up -d first). Each test
+// These tests use the real Postgres (docker compose up -d postgres rabbitmq first). Each test
 // gets its own empty schema, so your data is never touched.
 
 const (

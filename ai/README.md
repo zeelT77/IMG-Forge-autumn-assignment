@@ -19,7 +19,7 @@ Keep the virtual environment outside OneDrive, because it has thousands of files
 ```powershell
 python -m venv "$env:LOCALAPPDATA\forge-ai-venv"
 & "$env:LOCALAPPDATA\forge-ai-venv\Scripts\Activate.ps1"
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python generate.py    # again whenever a contract changes
 ```
 

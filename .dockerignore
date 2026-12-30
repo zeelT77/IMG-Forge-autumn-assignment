@@ -1,0 +1,13 @@
+# What Docker must not copy into an image: secrets, and what is built inside.
+.git
+docs
+**/.env
+**/*.pem
+**/*.key
+**/node_modules
+**/gen
+**/dist
+**/target
+**/__pycache__
+**/.pytest_cache
+**/.venv

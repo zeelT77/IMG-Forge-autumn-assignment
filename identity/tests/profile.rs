@@ -264,7 +264,7 @@ async fn the_member_list_needs_a_login() {
         .into_iter()
         .map(|member| member.display_name)
         .collect();
-    assert_eq!(names, ["Asha", "Meera", "Ravi"]);
+    assert_eq!(names, ["Asha", "Isha", "Kabir", "Meera", "Ravi"]);
     let error = test
         .identity
         .list_members(Request::new(ListMembersRequest {}))

@@ -21,7 +21,7 @@ tests/                   tests against the real Postgres
 
 ## Run (from `identity/`)
 
-Start Postgres and RabbitMQ first: `docker compose up -d` in `deploy/`.
+Start Postgres and RabbitMQ first: `docker compose up -d --wait postgres rabbitmq` in `deploy/`.
 
 ```bash
 cargo run --example seed          # adds the sample members, password forge-dev

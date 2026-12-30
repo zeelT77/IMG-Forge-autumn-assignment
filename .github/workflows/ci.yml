@@ -35,7 +35,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: identity }
-      - run: cp .env.example .env && docker compose up -d --wait
+      - run: cp .env.example .env && docker compose up -d --wait postgres rabbitmq
         working-directory: deploy
       - run: cargo test --locked
 
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with: { go-version-file: tracker/go.mod, cache-dependency-path: tracker/go.sum }
-      - run: cp .env.example .env && docker compose up -d --wait
+      - run: cp .env.example .env && docker compose up -d --wait postgres rabbitmq
         working-directory: deploy
       - run: $BUF generate
       - run: go vet ./...
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: chat/package-lock.json }
-      - run: cp .env.example .env && docker compose up -d --wait
+      - run: cp .env.example .env && docker compose up -d --wait postgres rabbitmq
         working-directory: deploy
       - run: npm ci
       - run: $BUF generate
@@ -84,8 +84,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with: { python-version: "3.13", cache: pip, cache-dependency-path: ai/requirements.txt }
-      - run: pip install -r requirements.txt
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: ai/requirements*.txt }
+      - run: pip install -r requirements-dev.txt
       - run: python generate.py
       - run: python -m pytest
 
@@ -99,3 +99,24 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build # also checks the types
+
+  # Builds every image and starts everything, as on the day of the demo.
+  docker:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: deploy } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --wait
+      - run: docker compose run --rm seed
+      - name: Log in and read a sample task
+        run: |
+          curl -sf -c cookies -o /dev/null -H 'content-type: application/json' \
+            -d '{"email":"ravi@example.com","password":"forge-dev"}' localhost:3000/api/login
+          curl -sf -b cookies localhost:3000/api/tasks/CHK-1 | grep 'Add dark mode'
+      - name: Without Identity, the tasks still open
+        run: |
+          docker compose stop identity
+          curl -sf -b cookies localhost:3000/api/tasks/CHK-1 | grep 'Add dark mode'
+      - if: failure()
+        run: docker compose logs --tail 100
