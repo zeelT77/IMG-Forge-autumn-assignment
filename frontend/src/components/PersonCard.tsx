@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { Link, useLocation } from "react-router";
 
 import type { Person } from "../api.ts";
+import { useChat } from "../chat.ts";
 import { useMe, usePerson } from "../data.ts";
 import { roleNames } from "../rules.ts";
 import { Avatar } from "./small.tsx";
@@ -155,6 +156,7 @@ function About({ person }: { person: Person }) {
   const { data, error } = usePerson(person.id);
   const now = data?.person ?? person; // the name and photo are known before the rest arrives
   const isMe = me?.id === person.id;
+  const online = useChat().online.includes(person.id);
   return (
     <>
       <div className="card-head">
@@ -163,6 +165,7 @@ function About({ person }: { person: Person }) {
           <strong>{now.name || "Unknown member"}</strong>
           {data?.person.isAdmin && <small>Admin of IMG Forge</small>}
           {now.hasLeft && <small>Has left</small>}
+          {online && !isMe && <small>Online now</small>}
           {data?.person.githubUsername && <GitHubLink name={data.person.githubUsername} />}
         </div>
       </div>
@@ -183,6 +186,7 @@ function About({ person }: { person: Person }) {
         <p className="quiet">{error ? error.message : "Loading…"}</p>
       )}
       {isMe && <Link to="/settings/profile">Edit your profile</Link>}
+      {!isMe && !now.hasLeft && <Link to={`/chat/direct/${person.id}`}>Write a message</Link>}
     </>
   );
 }

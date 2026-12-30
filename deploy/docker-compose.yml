@@ -17,6 +17,7 @@ services:
       # Read by postgres/init/01-create-databases.sh on first start
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in deploy/.env}
       TRACKER_DB_PASSWORD: ${TRACKER_DB_PASSWORD:?Set TRACKER_DB_PASSWORD in deploy/.env}
+      CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD:?Set CHAT_DB_PASSWORD in deploy/.env}
     ports:
       - "5432:5432"
     volumes:

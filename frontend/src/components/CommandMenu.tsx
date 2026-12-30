@@ -51,6 +51,7 @@ export function CommandMenu({ me, onClose, onHelp, onReminder }: Props) {
     { title: "New reminder", hint: "r", run: onReminder },
     go("Today", "/", "g t"),
     go("Inbox", "/inbox", "g i"),
+    go("Chat", "/chat", "g c"),
     ...(projects.data ?? []).map((p) => go(p.name, `/projects/${p.key}/board`, p.key)),
     go("Your profile", "/settings/profile"),
     go("Appearance", "/settings/appearance", "theme and color"),

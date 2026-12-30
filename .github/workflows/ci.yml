@@ -64,6 +64,20 @@ jobs:
       - run: npm run check
       - run: npm test
 
+  chat:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: chat } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: chat/package-lock.json }
+      - run: cp .env.example .env && docker compose up -d --wait
+        working-directory: deploy
+      - run: npm ci
+      - run: $BUF generate
+      - run: npm run check
+      - run: npm test
+
   ai:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: ai } }

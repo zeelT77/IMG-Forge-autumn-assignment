@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router";
 
 import { api, type Me } from "../api.ts";
+import { chat, useUnreadChats } from "../chat.ts";
 import { forgetEverything, projectOf, useMembers, useNotifications, useProjects } from "../data.ts";
 import { drafts, useSystemTheme } from "../prefs.ts";
 import { accessIn, toneOf } from "../rules.ts";
@@ -22,6 +23,7 @@ export function Shell({ me }: { me: Me }) {
   const navigate = useNavigate();
   const projects = useProjects();
   const unread = useNotifications().data?.unread ?? 0;
+  const chats = useUnreadChats();
   const params = useParams();
   const { pathname } = useLocation();
   const [open, setOpen] = useState<"commands" | "help" | "project" | "reminder" | null>(null);
@@ -34,8 +36,14 @@ export function Shell({ me }: { me: Me }) {
   useSystemTheme();
   useEffect(() => setMenuOpen(false), [pathname]);
   useEffect(() => {
-    document.title = unread ? `(${unread}) IMG Forge` : "IMG Forge";
-  }, [unread]);
+    const waiting = unread + chats;
+    document.title = waiting ? `(${waiting}) IMG Forge` : "IMG Forge";
+  }, [unread, chats]);
+  // Chat is connected as long as you are logged in, so messages arrive on every screen.
+  useEffect(() => {
+    chat.start(me.id, () => void client.invalidateQueries({ queryKey: ["me"] }));
+    return () => chat.stop();
+  }, [me.id, client]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -51,6 +59,7 @@ export function Shell({ me }: { me: Me }) {
     r: () => setOpen("reminder"),
     "g t": () => navigate("/"),
     "g i": () => navigate("/inbox"),
+    "g c": () => navigate("/chat"),
     "g b": project ? () => navigate(`/projects/${project}/board`) : undefined,
     "g l": project ? () => navigate(`/projects/${project}/list`) : undefined,
     j: () => moveFocus(1),
@@ -83,6 +92,15 @@ export function Shell({ me }: { me: Me }) {
           <NavLink to="/" end>
             Today
           </NavLink>
+          <NavLink to="/chat">
+            Chat{" "}
+            {chats > 0 && (
+              <span className="bubble-count loud">
+                {chats > 99 ? "99+" : chats}
+                <span className="sr"> unread</span>
+              </span>
+            )}
+          </NavLink>
           {me.isAdmin && <NavLink to="/people">People</NavLink>}
           <h2>
             Projects
@@ -113,8 +131,8 @@ export function Shell({ me }: { me: Me }) {
       </aside>
       <main>
         {/* A new key for each address, so every screen comes in softly. Inside the
-            settings only the section changes, see Settings.tsx. */}
-        <div key={pathname.startsWith("/settings") ? "settings" : pathname} className="screen">
+            settings only the section changes, and in the chat only the room. */}
+        <div key={/^\/(settings|chat)\b/.exec(pathname)?.[1] ?? pathname} className="screen">
           <Outlet context={me} />
         </div>
       </main>

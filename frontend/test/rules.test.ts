@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe as group, expect, test, vi } from "vitest";
 
-import type { Activity, CheckState, Me, ProjectMember, PullRequest, Task } from "../src/api.ts";
+import type { Activity, CheckState, Me, Person, ProjectMember, PullRequest, Task } from "../src/api.ts";
 import { matches } from "../src/components/Filters.tsx";
 import {
   accessIn,
@@ -20,6 +20,7 @@ import {
   monthDays,
   moveMonth,
   outsider,
+  piecesOf,
   statesFor,
   warningAbout,
 } from "../src/rules.ts";
@@ -93,6 +94,19 @@ test("the worst check counts, and only for open pull requests", () => {
   const warn = (...pullRequests: PullRequest[]) => warningAbout(task({ pullRequests }));
   expect(warn(pr(1, "closed", "failed"), pr(2, "open", "passed"))).toBeUndefined();
   expect(warn(pr(2, "open", "running"))).toBe("The checks on #2 are still running.");
+});
+
+test("chat finds task keys, names and addresses, and nothing else", () => {
+  const people = [{ id: "2", name: "Meera K" }, { id: "3", name: "R.J (x)" }] as Person[];
+  const found = (text: string) =>
+    piecesOf(text, ["CHK", "NB"], people).filter((p) => p.kind !== "text").map((p) => `${p.kind} ${p.text}`);
+  expect(found("see chk-12, UTF-8 and XCHK-1 or NB-3a")).toEqual(["task CHK-12"]);
+  expect(found("@Meera K, @meera and me@meera.in, @Meerab")).toEqual(["name @Meera K", "name @meera"]);
+  expect(found("@R.J (x) wrote (https://x.org/a?b=1).")).toEqual(["name @R.J (x)", "address https://x.org/a?b=1"]);
+  expect(found("https://x.org/CHK-1")).toEqual(["address https://x.org/CHK-1"]);
+  expect(found("javascript:alert(1) <b>hi</b>")).toEqual([]);
+  expect(piecesOf("a CHK-1 b", ["CHK"], []).map((p) => p.text).join("")).toBe("a CHK-1 b");
+  expect(piecesOf("CHK-1 @x", [], []).map((p) => p.kind)).toEqual(["text"]);
 });
 
 test("initials", () => {

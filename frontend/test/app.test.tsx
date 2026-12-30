@@ -1,7 +1,7 @@
 // The real screens with a pretend gateway.
 
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -102,7 +102,46 @@ function gateway(method: string, path: string, body: any): Response {
   return answer(200, { task });
 }
 
+/** A pretend Chat. The tests decide what it answers and when it speaks. */
+class PretendChat {
+  static now: PretendChat | undefined;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+  url: string;
+  asked: any[] = [];
+
+  constructor(url: string) {
+    this.url = url;
+    PretendChat.now = this;
+    setTimeout(() => this.say({ event: "hello" }));
+  }
+  say = (news: object) => act(() => this.onmessage?.({ data: JSON.stringify(news) }));
+  send(text: string) {
+    const request = JSON.parse(text);
+    this.asked.push(request);
+    const ok = chatAnswers[request.do]?.(request) ?? {};
+    setTimeout(() => this.say(ok.error ? { re: request.id, error: ok.error } : { re: request.id, ok }));
+  }
+  close() {}
+  lose = (code = 1006) => act(() => this.onclose?.({ code }));
+}
+
+const said = (id: number, author: string, text: string) => ({
+  id, author, text, roomId: "room-1", at: new Date(Date.UTC(2026, 11, 30, 6, id)).toISOString(), clientId: `c${id}`,
+});
+const projectRoom = { id: "room-1", kind: "project", key: "CHK", title: "Chakra" };
+let chatAnswers: Record<string, (request: any) => any>;
+
 beforeEach(() => {
+  chatAnswers = {
+    rooms: () => ({
+      rooms: [{ ...projectRoom, unread: 2, mentioned: true, lastAt: "2026-12-30T06:00:00Z" }],
+      people: [], online: ["1", "2"], complete: true,
+    }),
+    open: () => ({ room: projectRoom, messages: [said(1, "1", "Hello"), said(2, "2", "Hi @Ravi, see CHK-1")], more: false, lastRead: 1, people: [meera, ravi] }),
+    send: ({ text, clientId }) => ({ message: { ...said(3, "1", text), clientId } }),
+  };
+  vi.stubGlobal("WebSocket", PretendChat);
   user = ravi;
   requests = [];
   comments = [];
@@ -456,4 +495,80 @@ test("a pull request shows its checks, and a mentor is warned about failed ones"
   expect(screen.getByText("The checks failed on #12.")).toBeTruthy();
   // It is only a warning. The person decides.
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(false);
+});
+
+test("unread messages show in the sidebar, and opening the room clears them", async () => {
+  const person = open("/");
+  const link = await screen.findByRole("link", { name: /Chat 2 ?unread/ });
+  await person.click(link);
+  await person.click(await screen.findByRole("link", { name: /Chakra.*2 ?unread, you are mentioned/ }));
+
+  const messages = within(await screen.findByRole("log", { name: "Messages" }));
+  await messages.findByText("Hello");
+  expect(messages.getByText("New")).toBeTruthy();
+  expect(messages.getByRole("link", { name: "CHK-1" }).getAttribute("href")).toBe("/tasks/CHK-1");
+  await screen.findByText("2 of 2 online");
+  await screen.findByRole("link", { name: "Chat" });
+  expect(PretendChat.now!.asked).toContainEqual(expect.objectContaining({ do: "read", roomId: "room-1", messageId: 2 }));
+});
+
+test("writing a message, with typing and a mention", async () => {
+  const person = open("/chat/project/CHK");
+  const messages = within(await screen.findByRole("log", { name: "Messages" }));
+  await messages.findByText("Hello");
+  const chat = PretendChat.now!;
+  chat.say({ event: "typing", roomId: "room-1", memberId: "2" });
+  await screen.findByText("Meera K is typing…");
+
+  const box = screen.getByLabelText("Your message");
+  await person.type(box, "Thanks @me{Tab}!");
+  fireEvent.keyDown(box, { key: "Enter", shiftKey: true }); // a new line, not sending
+  expect(chat.asked.some((r) => r.do === "send")).toBe(false);
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect((box as HTMLTextAreaElement).value).toBe("");
+  const sent = chat.asked.find((r) => r.do === "send");
+  expect(sent).toMatchObject({ roomId: "room-1", text: "Thanks @Meera K !", mentions: ["2"] });
+  expect(chat.asked.filter((r) => r.do === "typing").length).toBe(1);
+  await waitFor(() => expect(messages.queryByText("Sending…")).toBeNull());
+
+  // The same message also comes as news. It must not appear twice.
+  chat.say({ event: "message", room: projectRoom, message: { ...said(3, "1", sent.text), clientId: sent.clientId }, author: ravi, mentionsYou: false, follow: true });
+  chat.say({ event: "message", room: projectRoom, message: said(4, "2", "Done"), author: meera, mentionsYou: false, follow: true });
+  await messages.findByText("Done");
+  expect(messages.getAllByText(/Thanks/).length).toBe(1);
+  expect(screen.queryByText("Meera K is typing…")).toBeNull();
+});
+
+test("without a connection a message is kept, and can be sent again", async () => {
+  const person = open("/chat/project/CHK");
+  await screen.findByText("Hello");
+  PretendChat.now!.lose();
+  await screen.findByText("Not connected to chat. Trying again…");
+  await person.type(screen.getByLabelText("Your message"), "Are you there?{Enter}");
+  await screen.findByText(/Not sent/);
+
+  await act(() => window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(screen.queryByText("Not connected to chat. Trying again…")).toBeNull());
+  await person.click(screen.getByRole("button", { name: "Send again" }));
+  await waitFor(() => expect(screen.queryByText(/Not sent/)).toBeNull());
+  expect(screen.getAllByText("Are you there?").length).toBe(1);
+});
+
+test("when Chat says that the login ended, the login screen comes back", async () => {
+  open("/chat");
+  await screen.findByRole("link", { name: /Chakra.*unread/ });
+  user = null;
+  PretendChat.now!.lose(4401);
+  await screen.findByRole("heading", { name: "Log in to IMG Forge" });
+});
+
+test("a task has a chat next to its comments", async () => {
+  chatAnswers.open = (request) =>
+    request.kind === "task" && request.key === "CHK-1"
+      ? { room: { ...projectRoom, kind: "task", key: "CHK-1" }, messages: [said(1, "2", "In Settings?")], more: false, lastRead: 0, people: [meera] }
+      : { error: { code: "not_found", message: "no" } };
+  const person = open("/tasks/CHK-1");
+  await person.click(await screen.findByRole("button", { name: "Chat" }));
+  await screen.findByText("In Settings?");
+  expect(screen.queryByLabelText("Add a comment")).toBeNull();
 });

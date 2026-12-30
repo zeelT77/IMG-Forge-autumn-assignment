@@ -45,7 +45,7 @@ export function useMe() {
 export const useProjects = () => useQuery({ queryKey: ["projects"], queryFn: api.projects });
 
 export const useMembers = (project: string) =>
-  useQuery({ queryKey: ["members", project], queryFn: () => api.members(project), staleTime: 60_000 });
+  useQuery({ queryKey: ["members", project], queryFn: () => api.members(project), staleTime: 60_000, enabled: project !== "" });
 
 const projectQuery = (project: string) => ({
   queryKey: ["project", project],

@@ -10,6 +10,7 @@ export const SHORTCUTS: [group: string, items: [keys: string, what: string][]][]
       ["Ctrl K", "Search, or do something"],
       ["g t", "Go to Today"],
       ["g i", "Go to the inbox"],
+      ["g c", "Go to the chat"],
       ["g b", "Go to the board"],
       ["g l", "Go to the task list"],
       ["r", "New reminder"],

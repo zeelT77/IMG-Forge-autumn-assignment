@@ -1,7 +1,7 @@
 // Names, orders and permissions. The permissions only decide which buttons to
 // show. Tracker checks every request again, so nothing here protects anything.
 
-import { api, type Activity, type Me, type Notification, type Priority, type ProjectMember, type PullRequest, type Role, type State, type Task, type TaskType } from "./api.ts";
+import { api, type Person, type Activity, type Me, type Notification, type Priority, type ProjectMember, type PullRequest, type Role, type State, type Task, type TaskType } from "./api.ts";
 
 export const STATES: Record<State, string> = {
   backlog: "Backlog",
@@ -145,17 +145,67 @@ export function warningAbout(task: Task): string | undefined {
 }
 
 /** Finds the people written as @Name. "@Meera" is enough if there is only one Meera. */
-export function mentionedIn(text: string, members: ProjectMember[]): string[] {
+export function mentionedIn(text: string, members: Person[]): string[] {
   const lower = text.toLowerCase();
   const has = (name: string) => {
     const at = lower.indexOf(`@${name.toLowerCase()}`);
     const next = lower[at + name.length + 1];
     return at >= 0 && !(next && /[\p{L}\p{N}]/u.test(next));
   };
-  const first = (m: ProjectMember) => m.name.split(" ")[0] ?? m.name;
+  const first = (m: Person) => m.name.split(" ")[0] ?? m.name;
   return members
     .filter((m) => has(m.name) || (has(first(m)) && members.filter((o) => first(o) === first(m)).length === 1))
     .map((m) => m.id);
+}
+
+export interface Piece {
+  kind: "text" | "address" | "task" | "name";
+  text: string;
+}
+
+/** Finds web addresses, task keys of these projects, and @names in a chat message. */
+export function piecesOf(text: string, projects: string[], people: Person[]): Piece[] {
+  const escape = (words: string[]) =>
+    words.filter(Boolean).sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const names = escape(people.flatMap((p) => [p.name, p.name.split(" ")[0] ?? ""]));
+  const keys = escape(projects);
+  const never = "(?!)";
+  const pattern = new RegExp(
+    [
+      `(?<address>https?://[^\\s<>"]*[^\\s<>".,;:!?)\\]}'])`,
+      `(?<task>(?<![\\p{L}\\p{N}-])${keys ? `(?:${keys})-\\d{1,9}` : never}(?![\\p{L}\\p{N}]))`,
+      `(?<name>(?<![\\p{L}\\p{N}])${names ? `@(?:${names})` : never}(?![\\p{L}\\p{N}]))`,
+    ].join("|"),
+    "giu",
+  );
+  const pieces: Piece[] = [];
+  let end = 0;
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > end) pieces.push({ kind: "text", text: text.slice(end, match.index) });
+    const { address, task } = match.groups!;
+    if (address) pieces.push({ kind: "address", text: address });
+    else if (task) pieces.push({ kind: "task", text: task.toUpperCase() });
+    else pieces.push({ kind: "name", text: match[0] });
+    end = match.index + match[0].length;
+  }
+  if (end < text.length) pieces.push({ kind: "text", text: text.slice(end) });
+  return pieces;
+}
+
+export const timeOf = (iso: string): string =>
+  new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+
+/** "Today", "Yesterday" or the date, for the line between two days. */
+export function dayName(iso: string): string {
+  const date = new Date(iso);
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date.toDateString() === new Date().toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  const thisYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, {
+    weekday: "long", day: "numeric", month: "long", ...(thisYear ? {} : { year: "numeric" }),
+  });
 }
 
 export function initials(name: string): string {

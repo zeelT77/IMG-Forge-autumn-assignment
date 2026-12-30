@@ -5,6 +5,7 @@ import { Loading, Problem } from "./components/small.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { useMe } from "./data.ts";
 import { Board } from "./pages/Board.tsx";
+import { Chat } from "./pages/Chat.tsx";
 import { Inbox } from "./pages/Inbox.tsx";
 import { Login } from "./pages/Login.tsx";
 import { Members, People } from "./pages/people.tsx";
@@ -36,6 +37,8 @@ function Screens() {
       <Route element={<Shell me={me.data} />}>
         <Route index element={<Today />} />
         <Route path="inbox" element={<Inbox />} />
+        <Route path="chat" element={<Chat />} />
+        <Route path="chat/:kind/:key" element={<Chat />} />
         <Route path="settings" element={<Navigate replace to="/settings/profile" />} />
         <Route path="settings/:section" element={<Settings />} />
         <Route path="people" element={<People />} />
