@@ -23,6 +23,9 @@ Open http://localhost:3000 and log in. The password is `forge-dev` for everyone.
 | `meera@example.com` | Developer |
 | `asha@example.com`  | Admin     |
 
+If port 3000 is busy, set `FORGE_PORT=3001` in `deploy/.env`, run `docker compose up -d --wait` again,
+and open http://localhost:3001.
+
 Run these in `deploy/`:
 
 | To...                      | Command                          |
