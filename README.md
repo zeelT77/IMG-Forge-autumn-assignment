@@ -17,6 +17,8 @@ docker compose run --rm seed            # sample members, projects, tasks and ch
 
 Open http://localhost:3000 and log in. The password is `forge-dev` for everyone.
 
+open with port 3001 if not worked with 3000
+
 | Log in as           | Role      |
 |---------------------|-----------|
 | `ravi@example.com`  | Mentor    |
