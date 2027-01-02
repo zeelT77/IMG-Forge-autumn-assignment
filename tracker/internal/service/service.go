@@ -3,7 +3,8 @@
 //
 // This file has projects, members and permissions. tasks.go has everything
 // about tasks, planning.go has labels, milestones, checklists and dependencies,
-// progress.go has notifications and progress, and github.go listens to GitHub.
+// progress.go has notifications and progress, github.go listens to GitHub, and
+// agents.go keeps the log of our AI agents.
 package service
 
 import (
@@ -96,7 +97,7 @@ func (t *Tracker) ListProjects(
 		return nil, err
 	}
 	var projects []store.Project
-	if caller.IsAdmin {
+	if caller.IsAdmin || caller.IsAgent() {
 		projects, err = t.store.Projects(ctx)
 	} else {
 		projects, err = t.store.ProjectsOf(ctx, id)
@@ -305,6 +306,7 @@ func (t *Tracker) GetPerson(
 
 type access struct {
 	manage bool // mentor of the project, or admin
+	advise bool // an AI agent: sees what mentors see, but changes nothing
 }
 
 // callerOf returns who is calling. The interceptor has already checked the token.
@@ -369,6 +371,9 @@ func (t *Tracker) projectAccess(ctx context.Context, key string) (store.Project,
 	}
 	if caller.IsAdmin {
 		return project, access{manage: true}, nil
+	}
+	if caller.IsAgent() {
+		return project, access{advise: true}, nil
 	}
 	roles, err := t.store.Roles(ctx, key, id)
 	if err != nil {

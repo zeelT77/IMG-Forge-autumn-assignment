@@ -199,3 +199,21 @@ func activityToProto(a store.Activity) *trackerv1.Activity {
 		CreatedAt:  timestamppb.New(a.CreatedAt),
 	}
 }
+
+func runToProto(r store.AgentRun) *trackerv1.AgentRun {
+	run := &trackerv1.AgentRun{
+		RunId: r.ID.String(), Agent: r.Agent, ProjectKey: r.ProjectKey, TaskKey: r.TaskKey,
+		State: enumOf(runStateNames, r.State), Summary: r.Summary, Model: r.Model,
+		CorrelationId: r.CorrelationID, StartedAt: timestamppb.New(r.StartedAt),
+	}
+	if r.FinishedAt != nil {
+		run.FinishedAt = timestamppb.New(*r.FinishedAt)
+	}
+	for _, step := range r.Steps {
+		run.Steps = append(run.Steps, &trackerv1.AgentStep{
+			Name: step.Name, Input: step.Input, Output: step.Output, Failed: step.Failed,
+			Milliseconds: step.Milliseconds,
+		})
+	}
+	return run
+}

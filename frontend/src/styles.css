@@ -694,7 +694,7 @@ summary { cursor: pointer; }
 .tabs button { padding: 11px 2px; font-size: 1.0625rem; color: var(--soft); background: none; border: 0; border-bottom: 3px solid transparent; transition: color 0.2s, border-color 0.2s; }
 .tabs button[aria-pressed="true"] { font-weight: 600; color: var(--ink); border-color: var(--main); }
 .comments { display: grid; gap: 16px; margin: 20px 0; }
-.comments li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; }
+.comments > li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; }
 .comments .avatar { margin-top: 8px; }
 .bubble { padding: 14px 18px; background: var(--page); border-radius: 4px 14px 14px 14px; }
 .bubble time { margin-left: 6px; font-size: 0.875rem; }
@@ -758,8 +758,8 @@ summary { cursor: pointer; }
 .choose button:hover { background: var(--hover); }
 
 .timeline { margin-top: 14px; }
-.timeline li { position: relative; display: grid; grid-template-columns: 11px auto minmax(0, 1fr) auto; gap: 18px; align-items: baseline; padding: 9px 0; }
-.timeline li:not(:last-child)::before { content: ""; position: absolute; left: 5px; top: 29px; bottom: -13px; width: 1px; background: var(--line); }
+.timeline > li { position: relative; display: grid; grid-template-columns: 11px auto minmax(0, 1fr) auto; gap: 18px; align-items: baseline; padding: 9px 0; }
+.timeline > li:not(:last-child)::before { content: ""; position: absolute; left: 5px; top: 29px; bottom: -13px; width: 1px; background: var(--line); }
 .timeline time { min-width: 9ch; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .timeline blockquote { margin-top: 7px; }
 
@@ -922,3 +922,19 @@ dialog h2 { font-size: 1.5rem; letter-spacing: -0.02em; }
   .login form { padding: 32px 24px; }
   dialog .inside { padding: 24px 18px; }
 }
+
+/* ---- What the AI agents did ---- */
+.agents { display: grid; gap: 12px; align-content: start; }
+.run { padding: 0 26px; }
+.run summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 18px 0; }
+.run summary .grow { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.run summary time { color: var(--soft); white-space: nowrap; }
+.run .result { font-weight: 600; white-space: nowrap; color: var(--soft); }
+.run .result.done { color: var(--green); }
+.run .result.failed, .run .failed h3 { color: var(--red); }
+.run ol { display: grid; gap: 20px; padding: 6px 0 20px 24px; }
+.run h3 { font-size: 1rem; }
+.run h3 small { font-weight: 400; color: var(--soft); }
+.run pre { max-height: 260px; margin: 8px 0 0; padding: 12px 14px; overflow: auto; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--page); border-radius: 8px; }
+.run > p { padding-bottom: 20px; }
+.timeline .markdown { margin-top: 7px; padding-left: 14px; border-left: 3px solid var(--line); }

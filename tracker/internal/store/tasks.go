@@ -146,6 +146,7 @@ func (s *Store) ChangeTask(
 			return err
 		}
 		wasOpen, oldState := !isClosed(task.State), task.State
+		oldTitle, oldCriteria := task.Title, task.AcceptanceCriteria
 		changes, err := decide(&task)
 		if err != nil || len(changes) == 0 {
 			return err
@@ -169,6 +170,11 @@ func (s *Store) ChangeTask(
 		}
 		if task.State == "in_review" && oldState != "in_review" {
 			if err := wantReady(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		if task.Title != oldTitle || task.AcceptanceCriteria != oldCriteria {
+			if err := wantBrief(ctx, tx, id); err != nil {
 				return err
 			}
 		}

@@ -271,6 +271,17 @@ test("a direct conversation belongs to two people", async () => {
   }
 });
 
+test("our AI agent can write into a project, and nothing else", async () => {
+  const [r, bot] = [await Browser.as(ravi), new Browser(await sign({ sub: asha, kind: "bot", scopes: ["agent"] }))];
+  await bot.wait("hello");
+  const { room } = await bot.ask("open", { kind: "project", key: "CHK" });
+  await bot.say(room.id, "Standup");
+  assert.equal((await r.wait("message")).message.text, "Standup");
+  await assert.rejects(bot.ask("open", { kind: "direct", key: ravi }), /not_found/);
+  await assert.rejects(bot.ask("rooms"), /not_found/);
+  assert.ok(!(await r.ask("rooms")).online.includes(asha)); // it is not a person who is there
+});
+
 test("typing and being online are visible", async () => {
   const r = await Browser.as(ravi);
   const m = await Browser.as(meera);

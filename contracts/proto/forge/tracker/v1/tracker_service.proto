@@ -3,6 +3,7 @@ syntax = "proto3";
 package forge.tracker.v1;
 
 import "forge/tracker/v1/activity.proto";
+import "forge/tracker/v1/agent.proto";
 import "forge/tracker/v1/progress.proto";
 import "forge/tracker/v1/project.proto";
 import "forge/tracker/v1/reminder.proto";
@@ -16,6 +17,9 @@ import "google/protobuf/timestamp.proto";
 // A token made from a personal access token also has scopes. "tasks:read" allows
 // the calls that only read. "tasks:write" allows CreateTask, UpdateTask,
 // SubmitForReview, HandoffTask and AddComment. The other calls are refused.
+//
+// The scope "agent" is only for our own AI agents. They see every project, and may
+// write comments and the log of their runs. They cannot change any task.
 //
 // Calls that change a task accept expected_version. If someone else changed the
 // task since that version, the call fails with ABORTED and changes nothing.
@@ -100,6 +104,15 @@ service TrackerService {
   // The only rpc without an access token. The gateway passes on what GitHub sent,
   // and Tracker checks GitHub's signature before it believes a word of it.
   rpc ReceiveGithubEvent(ReceiveGithubEventRequest) returns (ReceiveGithubEventResponse);
+
+  // ---- AI agents ----
+  // What happened in a project lately, oldest first. Mentors, admins and agents.
+  rpc ListProjectActivity(ListProjectActivityRequest) returns (ListProjectActivityResponse);
+  // Agents only. A run that has finished before is not repeated.
+  rpc StartAgentRun(StartAgentRunRequest) returns (StartAgentRunResponse);
+  rpc FinishAgentRun(FinishAgentRunRequest) returns (FinishAgentRunResponse);
+  // The newest first. Mentors, admins and agents.
+  rpc ListAgentRuns(ListAgentRunsRequest) returns (ListAgentRunsResponse);
 }
 
 message CreateProjectRequest {
@@ -541,3 +554,48 @@ message ReceiveGithubEventRequest {
 }
 
 message ReceiveGithubEventResponse {}
+
+message ListProjectActivityRequest {
+  string project_key = 1;
+  google.protobuf.Timestamp since = 2;
+}
+message ListProjectActivityResponse {
+  repeated ProjectActivity activities = 1;
+}
+message ProjectActivity {
+  string task_key = 1;
+  string task_title = 2;
+  Activity activity = 3;
+}
+
+message StartAgentRunRequest {
+  string agent = 1;
+  // Names the reason for the run, e.g. the ID of an event. The same reason never
+  // leads to two finished runs.
+  string trigger_id = 2;
+  string project_key = 3;
+  string task_key = 4; // may be empty
+}
+message StartAgentRunResponse {
+  string run_id = 1;
+  // True if this has been done before. Then stop.
+  bool already_done = 2;
+}
+
+message FinishAgentRunRequest {
+  string run_id = 1;
+  AgentRunState state = 2; // done, skipped or failed
+  string summary = 3;
+  string model = 4;
+  repeated AgentStep steps = 5;
+}
+message FinishAgentRunResponse {}
+
+message ListAgentRunsRequest {
+  string project_key = 1;
+  string agent = 2; // empty for all
+  uint32 limit = 3; // at most 100, 0 means 50
+}
+message ListAgentRunsResponse {
+  repeated AgentRun runs = 1;
+}

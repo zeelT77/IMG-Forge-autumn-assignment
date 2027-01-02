@@ -15,7 +15,7 @@ import (
 	"forge/tracker/internal/store"
 )
 
-const maxReviewLength = 1000
+const maxReviewLength = 2500
 
 // SignedBy says whether the body was signed with our secret, which only GitHub and
 // we know. Anybody can send something to a public address, but not sign it.
@@ -146,7 +146,9 @@ func (w workflowRun) state() string {
 	switch w.Conclusion {
 	case "success", "neutral":
 		return "passed"
-	case "cancelled", "skipped", "stale":
+	case "skipped":
+		return "skipped"
+	case "cancelled", "stale":
 		return "cancelled"
 	default: // failure, timed_out, action_required, startup_failure
 		return "failed"

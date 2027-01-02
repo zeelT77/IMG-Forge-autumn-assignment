@@ -13,7 +13,7 @@ See `docs/` for the Phase 1 architecture plan.
 | `identity/`  | Identity (the kernel)   | Rust       | Members, roles, tokens, PATs, member events           |
 | `tracker/`   | Tracker                 | Go         | Projects, memberships, tasks, handoffs, timeline      |
 | `gateway/`   | API gateway / BFF       | TypeScript | Public REST door, OAuth, response composition         |
-| `ai/`        | AI, MCP & Agents        | Python     | Mentor MCP server, Claude agents (no domain database) |
+| `ai/`        | AI, MCP & Agents        | Python     | Mentor MCP server, AI agents, AI review (no database) |
 | `frontend/`  | Website                 | TypeScript | What people see and click; talks only to the gateway  |
 | `chat/`      | Chat                    | TypeScript | Rooms, messages, who is online                        |
 | `deploy/`    | Docker Compose, seed    | -          | One `docker compose up` for everything                |
@@ -33,7 +33,7 @@ docker compose run --rm seed            # sample members, projects, tasks and ch
 ```
 
 Log in as `ravi@example.com` (mentor), `meera@example.com` (developer) or `asha@example.com`
-(admin). The password is `forge-dev`. More in `deploy/README.md`.
+(admin). The password is `forge-dev`. More in `deploy/README.md`, also how to switch on the AI agents.
 
 ## Status
 
@@ -41,5 +41,5 @@ Log in as `ravi@example.com` (mentor), `meera@example.com` (developer) or `asha@
 |---|---|---|
 | 15 Nov | Proposal, contracts, ER diagrams, wireframes | Done (`docs/`) |
 | 8 Dec  | Identity, Tracker, gateway, MCP over gRPC + events | Done |
-| 28 Dec | Chat, GitHub review pipeline, frontend | Done, without the AI review |
-| 5 Jan  | Final demo | Docker and sample data are done |
+| 28 Dec | Chat, GitHub review pipeline, frontend | Done |
+| 5 Jan  | Final demo | Docker, sample data, AI review and agents are done |

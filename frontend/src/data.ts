@@ -3,7 +3,7 @@
 
 import { MutationCache, QueryCache, QueryClient, type QueryKey, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, ApiError, type Me, type Reminder } from "./api.ts";
+import { api, ApiError, type Me, type Reminder, type Member } from "./api.ts";
 import { toast } from "./components/Toasts.tsx";
 
 export function makeQueryClient(): QueryClient {
@@ -62,7 +62,14 @@ export const useTeam = (project: string) =>
 export const usePerson = (id: string) =>
   useQuery({ queryKey: ["person", id], queryFn: () => api.person(id), staleTime: 60_000 });
 
-export const useDirectory = (enabled = true) => useQuery({ queryKey: ["directory"], queryFn: api.directory, enabled });
+export const useAgentRuns = (project: string) =>
+  useQuery({ queryKey: ["agents", project], queryFn: () => api.agentRuns(project), refetchInterval: 5_000 });
+
+/** Everyone in Forge, and our AI agents. */
+export const useEveryone = () => useQuery({ queryKey: ["directory"], queryFn: api.directory });
+
+const peopleOnly = (members: Member[]) => members.filter((m) => !m.isBot);
+export const useDirectory = () => useQuery({ queryKey: ["directory"], queryFn: api.directory, select: peopleOnly });
 
 // Other people work too, so open screens look for changes every few seconds.
 export const useTasks = (project: string) =>

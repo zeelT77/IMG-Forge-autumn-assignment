@@ -1,7 +1,7 @@
 import type { Activity, State } from "../api.ts";
-import { describe, outsider, STATES, when } from "../rules.ts";
+import { describe, isAiReview, outsider, STATES, when } from "../rules.ts";
 import { PersonButton } from "./PersonCard.tsx";
-import { StateDot } from "./small.tsx";
+import { StateDot, Text } from "./small.tsx";
 
 /** The state after this line, or gray if the line is about something else. */
 function dotFor(a: Activity): State {
@@ -23,7 +23,12 @@ export function Timeline({ activities }: { activities: Activity[] }) {
             <time dateTime={a.createdAt}>{when(a.createdAt)}</time>
             <div>
               {a.actor ? <PersonButton person={a.actor} /> : outsider(a)} {describe(a)}
-              {a.data.note && <blockquote>{a.data.note}</blockquote>}
+              {a.data.note &&
+                (isAiReview(a) ? (
+                  <Text>{a.data.note.replace("## AI review", "").trim()}</Text>
+                ) : (
+                  <blockquote>{a.data.note}</blockquote>
+                ))}
             </div>
             {a.linkUrl && (
               <a href={a.linkUrl} target="_blank" rel="noreferrer">

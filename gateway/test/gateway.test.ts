@@ -9,6 +9,7 @@ import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { SignJWT } from "jose";
 
 import { IdentityService } from "../gen/forge/identity/v1/identity_service_pb.js";
+import { AgentRunState } from "../gen/forge/tracker/v1/agent_pb.js";
 import { CheckState, PullRequestState } from "../gen/forge/tracker/v1/github_pb.js";
 import { ProjectRole } from "../gen/forge/tracker/v1/project_pb.js";
 import { TaskPriority, TaskState, TaskType } from "../gen/forge/tracker/v1/task_pb.js";
@@ -89,6 +90,13 @@ beforeEach(async () => {
   );
   const tracker = createRouterTransport(({ service }) =>
     service(TrackerService, {
+        listAgentRuns: (request, { requestHeader }) => {
+          note("listAgentRuns", request, requestHeader);
+          return {
+            runs: [{ runId: "r1", agent: "triage", taskKey: "CHK-1", state: AgentRunState.DONE, summary: "A bug",
+              steps: [{ name: "GetTask", milliseconds: 5 }] }],
+          };
+        },
       listTasks(request, { requestHeader }) {
         note("listTasks", request, requestHeader);
         return { tasks: [task], nextPageToken: "7" };
@@ -153,7 +161,7 @@ test("login sets a cookie that scripts and other websites cannot use", async () 
   const response = await send("POST", "/api/login", { email: "ravi@example.com", password: "right" });
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.json(), {
-    member: { id: "ravi-id", name: "Ravi", avatarUrl: null, isAdmin: true, status: "active", bio: "Likes Rust", githubUsername: null },
+    member: { id: "ravi-id", name: "Ravi", avatarUrl: null, isAdmin: true, isBot: false, status: "active", bio: "Likes Rust", githubUsername: null },
   });
   const set = response.cookies[0]!;
   assert.equal(set.httpOnly, true);
@@ -361,4 +369,11 @@ test("a task brings its pull requests", async () => {
       checks: [{ name: "CI", state: "failed", url: "https://github.com/img/chakra/actions/runs/1" }],
     },
   ]);
+});
+
+test("mentors can see what the AI agents did", async () => {
+  const response = await app.inject({ url: "/api/projects/CHK/agents", headers: { cookie } });
+  const [run] = response.json().runs;
+  assert.equal(calls.at(-1)?.request.projectKey, "CHK");
+  assert.deepEqual([run.agent, run.taskKey, run.state, run.steps[0].milliseconds], ["triage", "CHK-1", "done", 5]);
 });

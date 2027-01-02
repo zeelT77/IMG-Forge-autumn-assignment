@@ -4,6 +4,7 @@ import { Shell } from "./components/Shell.tsx";
 import { Loading, Problem } from "./components/small.tsx";
 import { Toasts } from "./components/Toasts.tsx";
 import { useMe } from "./data.ts";
+import { Agents } from "./pages/Agents.tsx";
 import { Board } from "./pages/Board.tsx";
 import { Chat } from "./pages/Chat.tsx";
 import { Inbox } from "./pages/Inbox.tsx";
@@ -46,6 +47,7 @@ function Screens() {
         <Route path="projects/:project/list" element={<TaskList />} />
         <Route path="projects/:project/members" element={<Members />} />
         <Route path="projects/:project/progress" element={<ProjectProgress />} />
+        <Route path="projects/:project/agents" element={<Agents />} />
         <Route path="projects/:project/settings" element={<ProjectSettings />} />
         <Route path="tasks/:task" element={<TaskPage />} />
         <Route

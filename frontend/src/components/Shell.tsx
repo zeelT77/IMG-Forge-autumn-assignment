@@ -154,6 +154,7 @@ function Folder({ me, project }: { me: Me; project: string }) {
       <NavLink to={`/projects/${project}/list`}>Task list</NavLink>
       <NavLink to={`/projects/${project}/members`}>Members</NavLink>
       <NavLink to={`/projects/${project}/progress`}>Progress</NavLink>
+      {manage && <NavLink to={`/projects/${project}/agents`}>AI agents</NavLink>}
       {manage && <NavLink to={`/projects/${project}/settings`}>Project settings</NavLink>}
     </div>
   );

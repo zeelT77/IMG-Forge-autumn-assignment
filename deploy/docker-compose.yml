@@ -81,6 +81,7 @@ services:
       <<: *rabbitmq
       IDENTITY_DB_HOST: postgres
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      AGENT_TOKEN: ${AGENT_TOKEN:-}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - identity-keys:/keys
@@ -133,6 +134,26 @@ services:
     environment: *services
     ports:
       - "127.0.0.1:8000:8000"
+
+  # The AI agents. Without AI_API_KEY in .env they only wait, and the rest works.
+  agents:
+    image: forge/mcp
+    pull_policy: never # built above
+    restart: unless-stopped
+    init: true
+    command: ["python", "-m", "forge_agents"]
+    healthcheck: { disable: true }
+    environment:
+      <<: [*rabbitmq, *services]
+      CHAT_URL: ws://chat:8081/api/chat
+      AGENT_TOKEN: ${AGENT_TOKEN:-}
+      AGENTS_HOUR: ${AGENTS_HOUR:-9}
+      FORGE_TIME_ZONE: ${FORGE_TIME_ZONE:-Asia/Kolkata}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+    depends_on:
+      rabbitmq: { condition: service_healthy }
 
   # The website, and the only door from outside: http://localhost:3000
   web:

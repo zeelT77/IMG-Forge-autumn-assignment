@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,7 +67,8 @@ const pullRequestsOfTask = `
 	        'Author', pr.author, 'State', pr.state,
 	        'Checks', (SELECT json_agg(json_build_object('Name', ch.name, 'State', ch.state, 'URL', ch.url)
 	                                   ORDER BY ch.name)
-	                   FROM github_checks ch WHERE ch.repo = pr.repo AND ch.head_sha = pr.head_sha))
+	                   FROM github_checks ch WHERE ch.repo = pr.repo AND ch.head_sha = pr.head_sha
+	                     AND ch.state <> 'skipped'))
 	        ORDER BY pr.changed_at DESC)
 	    FROM pull_requests pr WHERE pr.task_id = t.id), '[]')`
 
@@ -131,6 +133,9 @@ func (s *Store) SavePullRequest(ctx context.Context, deliveryID string, pr PullR
 		}
 
 		if !known || taskID != oldTask {
+			if err := wantBrief(ctx, tx, taskID); err != nil {
+				return err
+			}
 			if taskState == "in_review" {
 				if err := wantReady(ctx, tx, taskID); err != nil {
 					return err
@@ -254,7 +259,9 @@ func (s *Store) SaveReview(ctx context.Context, deliveryID string, r Review) err
 			change.Data["note"] = r.Text
 		}
 		if assignee != nil {
-			change.Notify = []Notice{{MemberID: *assignee, Type: change.Type, Text: r.Text}}
+			// The AI review is long. Its first sentences are enough for the inbox.
+			text, _, _ := strings.Cut(strings.TrimPrefix(r.Text, "## AI review\n\n"), "\n\n")
+			change.Notify = []Notice{{MemberID: *assignee, Type: change.Type, Text: text}}
 		}
 		return addActivity(ctx, tx, taskID, uuid.Nil, change)
 	})
@@ -267,6 +274,49 @@ func wantReady(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error {
 	_, err := tx.Exec(ctx, `
 		UPDATE pull_requests SET ready_wanted_at = now()
 		WHERE task_id = $1 AND state = 'draft'`, taskID)
+	return err
+}
+
+// wantBrief notes that the comment with the acceptance criteria should be written,
+// or brought up to date, below the task's pull requests.
+func wantBrief(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE pull_requests SET brief_wanted_at = now()
+		WHERE task_id = $1 AND state IN ('draft', 'open')`, taskID)
+	return err
+}
+
+// WaitingBrief is a pull request that needs this comment.
+type WaitingBrief struct {
+	ID             uuid.UUID
+	Repo           string
+	Number         int32
+	InstallationID int64
+	Comment        *int64 // GitHub's ID, if we have written it before
+	WantedAt       time.Time
+	TaskKey        string
+	Title          string
+	Criteria       string
+}
+
+// WaitingBriefs lists them, the oldest wish first.
+func (s *Store) WaitingBriefs(ctx context.Context) ([]WaitingBrief, error) {
+	rows, _ := s.pool.Query(ctx, `
+		SELECT pr.id, pr.repo, pr.number, pr.installation_id, pr.brief_comment, pr.brief_wanted_at,
+		       p.key || '-' || t.number, t.title, t.acceptance_criteria
+		FROM pull_requests pr
+		JOIN tasks t ON t.id = pr.task_id
+		JOIN projects p ON p.id = t.project_id
+		WHERE pr.brief_wanted_at IS NOT NULL ORDER BY pr.brief_wanted_at LIMIT 20`)
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[WaitingBrief])
+}
+
+// BriefHandled ends the wish, unless the task has changed again in the meantime.
+func (s *Store) BriefHandled(ctx context.Context, b WaitingBrief, comment *int64) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE pull_requests
+		SET brief_comment = $2, brief_wanted_at = NULLIF(brief_wanted_at, $3) WHERE id = $1`,
+		b.ID, comment, b.WantedAt)
 	return err
 }
 

@@ -4,12 +4,13 @@ import type { DescEnum } from "@bufbuild/protobuf";
 import { type Timestamp, timestampDate } from "@bufbuild/protobuf/wkt";
 
 import type { PersonalAccessToken } from "../gen/forge/identity/v1/identity_service_pb.js";
-import { type Member, MemberStatusSchema } from "../gen/forge/identity/v1/member_pb.js";
+import { type Member, MemberKind, MemberStatusSchema } from "../gen/forge/identity/v1/member_pb.js";
 import {
   type Activity,
   type Comment,
   CommentVisibilitySchema,
 } from "../gen/forge/tracker/v1/activity_pb.js";
+import { type AgentRun, AgentRunStateSchema } from "../gen/forge/tracker/v1/agent_pb.js";
 import {
   CheckStateSchema,
   type PullRequest,
@@ -62,6 +63,7 @@ export const memberStatuses = words(MemberStatusSchema, "MEMBER_STATUS_");
 export const projectStatuses = words(ProjectStatusSchema, "PROJECT_STATUS_");
 
 const pullRequestStates = words(PullRequestStateSchema, "PULL_REQUEST_STATE_");
+const runStates = words(AgentRunStateSchema, "AGENT_RUN_STATE_");
 const checkStates = words(CheckStateSchema, "CHECK_STATE_");
 
 const time = (t: Timestamp | undefined) => (t ? timestampDate(t).toISOString() : null);
@@ -77,9 +79,31 @@ export function member(m: Member | undefined) {
     name: m.displayName,
     avatarUrl: m.avatarUrl ?? null,
     isAdmin: m.platformRoles.includes("admin"),
+    isBot: m.kind === MemberKind.BOT,
     status: memberStatuses.toWord(m.status),
     bio: m.bio,
     githubUsername: m.githubUsername || null,
+  };
+}
+
+export function agentRun(r: AgentRun) {
+  return {
+    id: r.runId,
+    agent: r.agent,
+    taskKey: r.taskKey || null,
+    state: runStates.toWord(r.state),
+    summary: r.summary,
+    model: r.model,
+    correlationId: r.correlationId,
+    startedAt: time(r.startedAt),
+    finishedAt: time(r.finishedAt),
+    steps: r.steps.map((s) => ({
+      name: s.name,
+      input: s.input,
+      output: s.output,
+      failed: s.failed,
+      milliseconds: s.milliseconds,
+    })),
   };
 }
 

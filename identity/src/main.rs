@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
 use identity::{
-    db, events, proto::identity_service_server::IdentityServiceServer, service::Identity,
+    agents, db, events, proto::identity_service_server::IdentityServiceServer, service::Identity,
     tokens::TokenSigner,
 };
 use tonic::transport::Server;
@@ -16,6 +16,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let key_file = std::env::var("IDENTITY_SIGNING_KEY_FILE")
         .unwrap_or_else(|_| "signing-key.pem".to_string());
     let tokens = TokenSigner::load_or_create(&key_file)?;
+
+    match std::env::var("AGENT_TOKEN") {
+        Ok(secret) if !secret.is_empty() => agents::prepare(&pool, &secret).await?,
+        _ => tracing::info!("AGENT_TOKEN is not set, so there are no AI agents"),
+    }
 
     // Runs next to the server for as long as it lives.
     tokio::spawn(events::publish_forever(

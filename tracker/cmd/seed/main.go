@@ -33,6 +33,9 @@ var ids = map[string]string{
 	"isha":  "00000000-0000-4000-8000-000000000005",
 }
 
+// The AI agents do not comment on tasks that were created under this name.
+const sampleData = "sample-data"
+
 type project struct {
 	key, name, description string
 	mentor                 string
@@ -292,5 +295,6 @@ func login(identity identityv1.IdentityServiceClient, email string) (context.Con
 		return nil, err
 	}
 	token := response.GetSession().GetAccessToken()
-	return metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer "+token), nil
+	return metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer "+token,
+		"x-correlation-id", sampleData), nil
 }

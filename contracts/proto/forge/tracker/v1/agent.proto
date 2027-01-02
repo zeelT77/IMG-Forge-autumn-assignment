@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package forge.tracker.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Agents are programs that use an AI. Each run is written down with every step,
+// so that people can see what an agent did and why.
+
+enum AgentRunState {
+  AGENT_RUN_STATE_UNSPECIFIED = 0;
+  AGENT_RUN_STATE_RUNNING = 1;
+  AGENT_RUN_STATE_DONE = 2;
+  // There was nothing to do.
+  AGENT_RUN_STATE_SKIPPED = 3;
+  AGENT_RUN_STATE_FAILED = 4;
+}
+
+// One tool call, or one question to the AI.
+message AgentStep {
+  string name = 1; // e.g. "get_task" or "ask_model"
+  string input = 2;
+  string output = 3;
+  bool failed = 4;
+  uint32 milliseconds = 5;
+}
+
+message AgentRun {
+  string run_id = 1;
+  string agent = 2; // triage, standup or nudge
+  string project_key = 3;
+  // Empty if the run was about the whole project.
+  string task_key = 4;
+  AgentRunState state = 5;
+  // One sentence about the result.
+  string summary = 6;
+  string model = 7;
+  repeated AgentStep steps = 8;
+  // The same ID is in the logs of all services.
+  string correlation_id = 9;
+  google.protobuf.Timestamp started_at = 10;
+  google.protobuf.Timestamp finished_at = 11;
+}

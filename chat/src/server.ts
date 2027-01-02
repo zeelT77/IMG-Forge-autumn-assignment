@@ -8,10 +8,10 @@ import { type WebSocket, WebSocketServer } from "ws";
 
 import { Access } from "./access.ts";
 import { TokenChecker, tokenFrom } from "./auth.ts";
-import { ChatError, forPeople } from "./errors.ts";
+import { ChatError, forPeople, notFound } from "./errors.ts";
 import { type Connection, Online, tell } from "./online.ts";
 import type { People } from "./people.ts";
-import { MAX_TEXT, parseRequest } from "./protocol.ts";
+import { MAX_TEXT, parseRequest, type Request, type Requests } from "./protocol.ts";
 import { newCorrelationId, Rooms } from "./rooms.ts";
 import type { Services } from "./services.ts";
 import type { Store } from "./store.ts";
@@ -112,7 +112,7 @@ export function makeServer(parts: {
       clearInterval(heartbeat);
       online.remove(mine);
     });
-    online.add(mine);
+    if (!caller.isAgent) online.add(mine); // an agent only comes to say something
     tell(mine, { event: "hello", memberId: caller.memberId });
     for (const text of early) void answer(mine, text);
   }
@@ -130,6 +130,7 @@ export function makeServer(parts: {
     const start = performance.now();
     const entry = { do: request.do, member_id: connection.caller.memberId, correlation_id: correlationId };
     try {
+      if (connection.caller.isAgent && !agentMay(request)) throw notFound();
       const ok = await rooms.handle(request.do, request.body, connection, correlationId);
       reply({ re: request.id, ok });
       if (request.do !== "typing") log.info({ ...entry, ms: Math.round(performance.now() - start) }, "answered");
@@ -149,6 +150,11 @@ export function makeServer(parts: {
       await new Promise((resolve) => http.close(resolve));
     },
   };
+}
+
+/** An agent can open the room of a project and write there, and nothing else. */
+function agentMay({ do: what, body }: Request): boolean {
+  return what === "send" || (what === "open" && (body as Requests["open"]).kind === "project");
 }
 
 /** Browsers let any website open a WebSocket to us. They always say which one it is. */

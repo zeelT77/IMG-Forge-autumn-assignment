@@ -112,6 +112,7 @@ export function describe(a: Activity): string {
     case "pull_request_reopened":
       return `opened pull request #${a.data.number} again`;
     case "github_review":
+      if (isAiReview(a)) return `read pull request #${a.data.number}`;
       return `${word(VERDICTS, a.data.verdict)} pull request #${a.data.number} on GitHub`;
     case "ci_passed":
       return `ran the checks. ${a.data.name} passed`;
@@ -124,8 +125,13 @@ export function describe(a: Activity): string {
 
 const VERDICTS = { approved: "approved", changes_requested: "asked for changes in", commented: "reviewed" };
 
+/** ai/forge_agents/review.py writes it, under the name that GitHub gives its own jobs. */
+export const isAiReview = (a: Activity): boolean =>
+  a.type === "github_review" && a.data.by === "github-actions[bot]" && !!a.data.note?.startsWith("## AI review");
+
 /** Who did something that no member of Forge did: a GitHub name, GitHub itself, or Forge. */
 export function outsider(a: Activity): string {
+  if (isAiReview(a)) return "The AI review";
   if (a.data.by) return a.data.by;
   return a.type.startsWith("ci_") ? "GitHub" : "Forge";
 }

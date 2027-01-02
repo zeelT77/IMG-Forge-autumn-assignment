@@ -12,6 +12,8 @@ export interface Caller {
   token: string;
   /** When the token ends, in milliseconds. */
   expiresAt: number;
+  /** One of our own AI agents. It may only write into the rooms of projects. */
+  isAgent: boolean;
 }
 
 export function tokenFrom(cookies: string | undefined): string | undefined {
@@ -41,9 +43,11 @@ export class TokenChecker {
         algorithms: ["EdDSA"],
         requiredClaims: ["sub", "exp"],
       });
-      // Chat is for people. A token for a program (it has scopes) does not work here.
-      if (payload.kind !== "human" || payload.scopes) return undefined;
-      return { memberId: payload.sub!, token, expiresAt: payload.exp! * 1000 };
+      // Chat is for people. A token for a program (it has scopes) does not work here,
+      // except for our own AI agents.
+      const isAgent = payload.kind === "bot" && Array.isArray(payload.scopes) && payload.scopes.includes("agent");
+      if (!isAgent && (payload.kind !== "human" || payload.scopes)) return undefined;
+      return { memberId: payload.sub!, token, expiresAt: payload.exp! * 1000, isAgent };
     } catch {
       return undefined;
     }

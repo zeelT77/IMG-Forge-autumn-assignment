@@ -63,6 +63,41 @@ func NewApp() (*App, error) {
 // errRefused means that trying again would not help.
 var errRefused = errors.New("GitHub refused")
 
+// briefMark is how the AI review finds our comment. Keep it the same as in
+// ai/forge_agents/review.py.
+const briefMark = "<!-- forge:task -->"
+
+// WriteBrief writes the task's acceptance criteria below the pull request, or
+// brings our comment up to date. It returns GitHub's ID of the comment.
+func (a *App) WriteBrief(ctx context.Context, b store.WaitingBrief) (int64, error) {
+	token, err := a.token(ctx, b.InstallationID)
+	if err != nil {
+		return 0, err
+	}
+	criteria := strings.TrimSpace(b.Criteria)
+	if criteria == "" {
+		criteria = "*Nobody has written any yet.*"
+	}
+	body := map[string]string{"body": fmt.Sprintf(
+		"%s\n### %s: %s\n\n**Acceptance criteria**\n\n%s\n\n*From IMG Forge. It changes with the task.*",
+		briefMark, b.TaskKey, b.Title, criteria)}
+
+	var saved struct {
+		ID int64 `json:"id"`
+	}
+	if b.Comment != nil {
+		path := fmt.Sprintf("/repos/%s/issues/comments/%d", b.Repo, *b.Comment)
+		err := a.send(ctx, http.MethodPatch, path, token, body, &saved)
+		if !errors.Is(err, errRefused) {
+			return saved.ID, err
+		}
+		// Somebody deleted it, so write a new one.
+	}
+	path := fmt.Sprintf("/repos/%s/issues/%d/comments", b.Repo, b.Number)
+	err = a.post(ctx, path, token, body, &saved)
+	return saved.ID, err
+}
+
 // MarkReady does what the button "Ready for review" does. Our App cannot approve
 // or merge: there is no function for that here.
 func (a *App) MarkReady(ctx context.Context, draft store.WaitingDraft) error {
@@ -114,13 +149,17 @@ func (a *App) token(ctx context.Context, installation int64) (string, error) {
 }
 
 func (a *App) post(ctx context.Context, path, token string, body, answer any) error {
+	return a.send(ctx, http.MethodPost, path, token, body, answer)
+}
+
+func (a *App) send(ctx context.Context, method, path, token string, body, answer any) error {
 	var content bytes.Buffer
 	if body != nil {
 		if err := json.NewEncoder(&content).Encode(body); err != nil {
 			return err
 		}
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, a.api+path, &content)
+	request, err := http.NewRequestWithContext(ctx, method, a.api+path, &content)
 	if err != nil {
 		return err
 	}
@@ -154,7 +193,7 @@ const (
 	longPause = 30 * time.Second // after GitHub did not answer
 )
 
-// Work marks waiting drafts as ready, until ctx ends. It runs next to the server.
+// Work does what waits for GitHub, until ctx ends. It runs next to the server.
 func (a *App) Work(ctx context.Context, db *store.Store) {
 	for {
 		wait := pause
@@ -171,6 +210,27 @@ func (a *App) Work(ctx context.Context, db *store.Store) {
 }
 
 func (a *App) workOnce(ctx context.Context, db *store.Store) error {
+	// First the acceptance criteria, because the review starts when a draft is ready.
+	briefs, err := db.WaitingBriefs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, brief := range briefs {
+		comment := brief.Comment
+		id, err := a.WriteBrief(ctx, brief)
+		switch {
+		case errors.Is(err, errRefused):
+			slog.Error("could not write the acceptance criteria", "repo", brief.Repo, "number", brief.Number, "error", err)
+		case err != nil:
+			return err
+		default:
+			comment = &id
+			slog.Info("wrote the acceptance criteria", "repo", brief.Repo, "number", brief.Number)
+		}
+		if err := db.BriefHandled(ctx, brief, comment); err != nil {
+			return err
+		}
+	}
 	drafts, err := db.WaitingDrafts(ctx)
 	if err != nil {
 		return err

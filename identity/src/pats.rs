@@ -2,7 +2,7 @@
 //! Claude Code act for a member, with limited scopes.
 
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::proto;
@@ -117,6 +117,32 @@ pub async fn revoke(pool: &PgPool, member_id: Uuid, id: Uuid) -> Result<bool, sq
     .execute(pool)
     .await?;
     Ok(result.rows_affected() == 1)
+}
+
+/// Gives a member exactly one PAT with this secret, for a program of our own.
+pub async fn replace_all(
+    transaction: &mut PgConnection,
+    member_id: Uuid,
+    name: &str,
+    secret: &str,
+    scope: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM personal_access_tokens WHERE member_id = $1")
+        .bind(member_id)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query(
+        "INSERT INTO personal_access_tokens (id, member_id, name, token_hash, scopes, expires_at)
+         VALUES ($1, $2, $3, $4, ARRAY[$5], now() + interval '1 year')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(member_id)
+    .bind(name)
+    .bind(hash(secret))
+    .bind(scope)
+    .execute(transaction)
+    .await?;
+    Ok(())
 }
 
 /// Checks a secret and notes that it was used. None if it does not work (any more).

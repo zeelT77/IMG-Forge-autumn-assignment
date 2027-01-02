@@ -98,7 +98,7 @@ func (t *Tracker) GetTask(
 	if err != nil {
 		return nil, err
 	}
-	comments, err := t.store.Comments(ctx, task.ID, access.manage)
+	comments, err := t.store.Comments(ctx, task.ID, access.manage || access.advise)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -538,7 +538,7 @@ func (t *Tracker) AddComment(
 	case trackerv1.CommentVisibility_COMMENT_VISIBILITY_UNSPECIFIED,
 		trackerv1.CommentVisibility_COMMENT_VISIBILITY_PUBLIC:
 	case trackerv1.CommentVisibility_COMMENT_VISIBILITY_INTERNAL:
-		if !access.manage {
+		if !access.manage && !access.advise {
 			return nil, status.Error(codes.PermissionDenied, "only mentors can write internal comments")
 		}
 		visibility = "internal"

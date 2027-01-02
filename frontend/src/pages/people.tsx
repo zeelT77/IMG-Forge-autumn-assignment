@@ -7,7 +7,7 @@ import { api, type Me, type MemberStatus, type Role } from "../api.ts";
 import { PersonName } from "../components/PersonCard.tsx";
 import { ProjectHeader } from "../components/ProjectHeader.tsx";
 import { ConfirmButton, Loading, PageBar, Problem } from "../components/small.tsx";
-import { useAction, useDirectory, useMembers, useProjects } from "../data.ts";
+import { useAction, useDirectory, useEveryone, useMembers, useProjects } from "../data.ts";
 import { ROLES } from "../rules.ts";
 
 export function Members() {
@@ -127,7 +127,7 @@ const STATUS: Record<MemberStatus, string> = { active: "Active", graduated: "Gra
 /** Only admins get here. Identity checks that too. */
 export function People() {
   const me = useOutletContext<Me>();
-  const people = useDirectory();
+  const people = useEveryone();
   const action = useAction();
   if (people.error && !people.data) return <Problem error={people.error} retry={people.refetch} />;
 
@@ -156,7 +156,7 @@ export function People() {
               {people.data.map((m) => (
                 <tr key={m.id}>
                   <td>
-                    <PersonName person={m} /> {m.isAdmin && <small>Admin</small>}
+                    <PersonName person={m} /> {m.isAdmin && <small>Admin</small>} {m.isBot && <small>AI agents</small>}
                   </td>
                   <td>{STATUS[m.status]}</td>
                   <td>
@@ -164,14 +164,16 @@ export function People() {
                       <span className="quiet">This is you</span>
                     ) : m.status === "active" ? (
                       <span className="role">
-                        <ConfirmButton
-                          label="Graduated"
-                          sure="Yes, they have graduated"
-                          onConfirm={() => set(m.id, m.name, "graduated")}
-                        />
+                        {!m.isBot && (
+                          <ConfirmButton
+                            label="Graduated"
+                            sure="Yes, they have graduated"
+                            onConfirm={() => set(m.id, m.name, "graduated")}
+                          />
+                        )}
                         <ConfirmButton
                           label="Deactivate"
-                          sure="Yes, stop them logging in"
+                          sure={m.isBot ? "Yes, switch all AI agents off" : "Yes, stop them logging in"}
                           onConfirm={() => set(m.id, m.name, "deactivated")}
                         />
                       </span>

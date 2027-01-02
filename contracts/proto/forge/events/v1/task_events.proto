@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package forge.events.v1;
+
+// Payload for everything Tracker announces about a task:
+//   task.created, task.handed_off, task.submitted_for_review,
+//   task.approved and task.changes_requested.
+// It says what happened, and how to find the task. Whoever needs more asks
+// Tracker, so nobody works with old details.
+message TaskEvent {
+  string task_id = 1;
+  string task_key = 2; // e.g. CHK-142
+  string project_key = 3;
+  string title = 4;
+  // Who did it.
+  string actor_id = 5;
+  // Who works on the task now. Empty if nobody does.
+  string assignee_id = 6;
+  // What the person wrote while doing it, e.g. the note of a handoff.
+  string note = 7;
+}

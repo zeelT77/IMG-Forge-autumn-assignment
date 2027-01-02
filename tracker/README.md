@@ -8,7 +8,7 @@ cmd/tracker/main.go          connects everything and starts the gRPC server
 cmd/demo/main.go             a tour with the sample members
 cmd/github-setup/main.go     connects Forge to GitHub, once
 internal/auth/               checks Identity's tokens
-internal/events/             listens to RabbitMQ for members who changed or left
+internal/events/             listens to RabbitMQ for members who changed or left, and announces task events
 internal/github/             reads GitHub's messages, and marks pull requests as ready
 internal/progress/           the rules for points, levels, streaks and badges
 internal/service/service.go  projects, members and permission checks
@@ -17,6 +17,7 @@ internal/service/planning.go labels, milestones, checklists and dependencies
 internal/service/progress.go notifications and progress
 internal/service/reminders.go  private reminders
 internal/service/github.go   receives what GitHub sends
+internal/service/agents.go   what only the AI agents may ask, and the log of their runs
 internal/store/              all of the SQL
 internal/store/migrations/   SQL that creates the tables, run once at startup
 ```
@@ -95,6 +96,13 @@ whatever it writes as a pull request review appears in the timeline without any 
 Identity owns the members. Tracker keeps a copy of each name and photo in `member_cache`, and updates it when
 Identity says `member.updated` on RabbitMQ. If Tracker is down, the message waits in the queue `tracker.members`.
 Each member has a version number, so an old message that arrives late changes nothing.
+
+## Task events
+
+When a task is created, handed off, submitted for review, approved or sent back, Tracker saves the change
+**and** an event in one transaction. Work in the background then sends the event to `forge.events` on RabbitMQ
+(the names are in `contracts/proto/forge/events/v1/task_events.proto`). If RabbitMQ is down, the events wait in
+the table `outbox_events`. The triage agent listens to `task.created`. An event can arrive twice, so each has an id.
 
 ## Settings
 

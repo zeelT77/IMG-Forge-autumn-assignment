@@ -13,6 +13,7 @@ src/members.rs           SQL for reading and changing members
 src/events.rs            tells the other services about changes, through RabbitMQ
 src/passwords.rs         storing and checking passwords (argon2)
 src/pats.rs              personal access tokens, for programs such as Claude Code
+src/agents.rs            the member "Forge AI", which the AI agents log in as
 src/tokens.rs            signing and checking access tokens (EdDSA JWT, 60 minutes)
 src/service.rs           one function per rpc
 examples/                seed: add sample members; get_member, login, create_pat: small clients
@@ -52,6 +53,7 @@ Nothing gets lost.
 | `IDENTITY_SIGNING_KEY_FILE` | `signing-key.pem`, created on first start |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | read from `deploy/.env` |
 | `RABBITMQ_HOST`, `RABBITMQ_PORT` | `127.0.0.1`, `5672` |
+| `AGENT_TOKEN` | none. At least 32 characters. Without it, the AI agents cannot log in |
 
 `signing-key.pem` is secret and git-ignored. Whoever has it can log in as anyone.
 Deleting it creates a new key and logs everyone out.

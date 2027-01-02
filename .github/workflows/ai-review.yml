@@ -1,0 +1,39 @@
+# An AI reads each pull request that is ready, and writes a review. It only comments:
+# a mentor decides in Forge.
+#
+# Settings of the repository on GitHub, under "Secrets and variables", "Actions":
+#   Secret    AI_API_KEY     without it, this job does nothing
+#   Variable  AI_BASE_URL    only for another AI service than Gemini
+#   Variable  AI_MODEL       only for another model
+# To review another repository, copy this file and ai/forge_agents/{model,review}.py.
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write # to write the review
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Not for drafts. And secrets are not given to a copy of the repository anyway.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: python ai/forge_agents/review.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+          AI_MAX_CHARACTERS: ${{ vars.AI_MAX_CHARACTERS }}

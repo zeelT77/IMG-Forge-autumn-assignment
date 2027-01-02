@@ -83,6 +83,7 @@ func run() error {
 		return err
 	}
 	go events.Listen(ctx, rabbitmq, tracker.SaveMember)
+	go events.Publish(ctx, rabbitmq, db) // and tell others about tasks
 
 	// 5. And tell GitHub when the work on a pull request is ready for review.
 	app, err := github.NewApp()

@@ -79,6 +79,9 @@ test("what GitHub did reads like a sentence", () => {
   };
   const by = { number: "12", title: "Dark mode", by: "meera-gh" };
   expect(line("pull_request_opened", by)).toBe("meera-gh opened pull request #12: Dark mode");
+  const robot = { number: "12", by: "github-actions[bot]", verdict: "commented" };
+  expect(line("github_review", { ...robot, note: "## AI review\n\nFine" })).toBe("The AI review read pull request #12");
+  expect(line("github_review", robot)).toBe("github-actions[bot] reviewed pull request #12 on GitHub");
   expect(line("github_review", { ...by, verdict: "changes_requested" })).toBe(
     "meera-gh asked for changes in pull request #12 on GitHub",
   );

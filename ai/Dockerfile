@@ -13,6 +13,7 @@ WORKDIR /forge/ai
 COPY ai/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY ai/forge_mcp ./forge_mcp
+COPY ai/forge_agents ./forge_agents
 COPY --from=build /forge/ai/gen ./gen
 USER 10001
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MCP_HOST=0.0.0.0

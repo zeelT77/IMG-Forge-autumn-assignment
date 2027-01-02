@@ -166,6 +166,27 @@ func TestScopesLimitWhatATokenMayCall(t *testing.T) {
 	}
 }
 
+// The scope alone is not enough, and it opens only what agentMethods lists.
+func TestAgents(t *testing.T) {
+	identity, key := setup(t)
+	verifier := NewVerifier(identity)
+	for _, test := range []struct {
+		kind, method string
+		want         codes.Code
+	}{
+		{"bot", trackerv1.TrackerService_AddComment_FullMethodName, codes.OK},
+		{"bot", trackerv1.TrackerService_StartAgentRun_FullMethodName, codes.OK},
+		{"bot", trackerv1.TrackerService_UpdateTask_FullMethodName, codes.PermissionDenied},
+		{"bot", trackerv1.TrackerService_ApproveTask_FullMethodName, codes.PermissionDenied},
+		{"human", trackerv1.TrackerService_AddComment_FullMethodName, codes.PermissionDenied},
+	} {
+		token := sign(t, key, func(c jwt.MapClaims) { c["kind"], c["scopes"] = test.kind, []string{"agent"} })
+		if _, code := callMethod(verifier, "Bearer "+token, test.method); code != test.want {
+			t.Errorf("%s, %s: got %v, want %v", test.kind, test.method, code, test.want)
+		}
+	}
+}
+
 func TestOnlyHumanTokensAreHuman(t *testing.T) {
 	identity, key := setup(t)
 	for kind, wantBot := range map[string]bool{"human": false, "bot": true, "": true} {

@@ -28,7 +28,23 @@ export type MemberStatus = "active" | "deactivated" | "graduated";
 /** Someone in Forge, whether or not they are in one of your projects. */
 export interface Member extends Person {
   isAdmin: boolean;
+  /** Our AI agents. They can comment, and nothing more. */
+  isBot: boolean;
   status: MemberStatus;
+}
+
+/** One piece of work of an AI agent, with everything it did. */
+export interface AgentRun {
+  id: string;
+  agent: string;
+  taskKey: string | null;
+  state: "running" | "done" | "skipped" | "failed";
+  summary: string;
+  model: string;
+  correlationId: string;
+  startedAt: string;
+  finishedAt: string | null;
+  steps: { name: string; input: string; output: string; failed: boolean; milliseconds: number }[];
 }
 
 /** What the card about a person shows. */
@@ -285,6 +301,7 @@ export const api = {
     key: string,
     changes: Partial<Pick<Project, "name" | "description" | "status"> & { githubRepo: string; leadId: string }>,
   ) => send<{ project: Project }>("PATCH", `/projects/${part(key)}`, changes),
+  agentRuns: async (key: string) => (await send<{ runs: AgentRun[] }>("GET", `/projects/${part(key)}/agents`)).runs,
   team: (key: string) => send<TeamProgress>("GET", `/projects/${part(key)}/team`),
   members: (project: string) =>
     send<{ members: ProjectMember[] }>("GET", `/projects/${part(project)}/members`).then((r) => r.members),

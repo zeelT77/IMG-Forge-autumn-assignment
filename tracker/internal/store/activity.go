@@ -60,6 +60,9 @@ func addActivity(ctx context.Context, tx pgx.Tx, taskID, actorID uuid.UUID, c Ch
 	if err != nil {
 		return err
 	}
+	if err := announce(ctx, tx, taskID, actorID, c); err != nil {
+		return err
+	}
 	return notify(ctx, tx, taskID, actorID, c.Notify)
 }
 

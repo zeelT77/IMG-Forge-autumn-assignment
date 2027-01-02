@@ -49,6 +49,23 @@ var methodScopes = map[string]string{
 	trackerv1.TrackerService_AddComment_FullMethodName:         "tasks:write",
 }
 
+// agentScope is only for our own AI agents. Identity gives it to nobody else.
+const agentScope = "agent"
+
+// agentMethods is all that an agent can do: read, comment, and write down what it
+// did. So even an AI that was tricked cannot change, assign or approve a task.
+var agentMethods = map[string]bool{
+	trackerv1.TrackerService_ListProjects_FullMethodName:        true,
+	trackerv1.TrackerService_GetProject_FullMethodName:          true,
+	trackerv1.TrackerService_GetTask_FullMethodName:             true,
+	trackerv1.TrackerService_ListTasks_FullMethodName:           true,
+	trackerv1.TrackerService_ListProjectActivity_FullMethodName: true,
+	trackerv1.TrackerService_AddComment_FullMethodName:          true,
+	trackerv1.TrackerService_StartAgentRun_FullMethodName:       true,
+	trackerv1.TrackerService_FinishAgentRun_FullMethodName:      true,
+	trackerv1.TrackerService_ListAgentRuns_FullMethodName:       true,
+}
+
 // withoutToken lists the rpcs that do not come from a member. They must prove in
 // another way who sent them.
 var withoutToken = map[string]bool{
@@ -59,8 +76,16 @@ func (c Caller) mayCall(method string) bool {
 	if c.Scopes == nil {
 		return true
 	}
+	if c.IsAgent() {
+		return agentMethods[method]
+	}
 	scope, ok := methodScopes[method]
 	return ok && slices.Contains(*c.Scopes, scope)
+}
+
+// IsAgent is true for our own AI agents.
+func (c Caller) IsAgent() bool {
+	return c.IsBot && c.Scopes != nil && slices.Contains(*c.Scopes, agentScope)
 }
 
 type callerKey struct{}

@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,9 +27,11 @@ type pretendGitHub struct {
 	key       *rsa.PrivateKey
 	tokens    int
 	marked    []string
-	answer    string // to the GraphQL request
+	comments  []string // "POST 1: text", with the ID of the comment
+	answer    string   // to the GraphQL request
 	status    int
 	expiresIn time.Duration
+	deleted   bool // somebody removed our comment
 }
 
 func (g *pretendGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +60,15 @@ func (g *pretendGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.marked = append(g.marked, body.Variables.ID)
 		w.WriteHeader(g.status)
 		fmt.Fprint(w, g.answer)
+	case "/repos/img/chakra/issues/12/comments", "/repos/img/chakra/issues/comments/1":
+		var body struct{ Body string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if r.Method == http.MethodPatch && g.deleted {
+			http.NotFound(w, r)
+			return
+		}
+		g.comments = append(g.comments, r.Method+" "+body.Body)
+		fmt.Fprint(w, `{"id":1}`)
 	default:
 		http.NotFound(w, r)
 	}
@@ -101,6 +113,29 @@ func TestMarkReady(t *testing.T) {
 	if github.tokens != 1 {
 		t.Errorf("asked for %d tokens, want 1 because it is still valid", github.tokens)
 	}
+}
+
+func TestWriteBrief(t *testing.T) {
+	app, github := setup(t)
+	brief := store.WaitingBrief{
+		Repo: "img/chakra", Number: 12, InstallationID: 77, TaskKey: "CHK-1", Title: "Dark mode", Criteria: "- A switch",
+	}
+	write := func(want string) {
+		t.Helper()
+		id, err := app.WriteBrief(context.Background(), brief)
+		if err != nil || id != 1 {
+			t.Fatalf("got %d, %v", id, err)
+		}
+		if last := github.comments[len(github.comments)-1]; !strings.HasPrefix(last, want+" "+briefMark) ||
+			!strings.Contains(last, "### CHK-1: Dark mode") || !strings.Contains(last, "- A switch") {
+			t.Errorf("sent %q", last)
+		}
+		brief.Comment = &id
+	}
+	write("POST")
+	write("PATCH")
+	github.deleted = true
+	write("POST")
 }
 
 func TestAnOldTokenIsReplaced(t *testing.T) {

@@ -77,6 +77,12 @@ export const projectRoutes =
       );
     });
 
+    // What the AI agents did here. Tracker shows it only to mentors and admins.
+    app.get("/projects/:key/agents", { schema: { params: Key } }, async (request) => {
+      const { runs } = await tracker.listAgentRuns({ projectKey: request.params.key }, asCaller(request));
+      return { runs: runs.map(convert.agentRun) };
+    });
+
     // ---- People ----
 
     app.get("/projects/:key/members", { schema: { params: Key } }, async (request) => {
